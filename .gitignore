@@ -1,0 +1,36 @@
+# Secrets: real environment files never enter Git; the template does.
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# C++ / CMake
+build/
+
+# Node
+node_modules/
+dist/
+
+# Terraform: state files can contain secrets in plaintext.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+
+# Personal Space
+master-prompt.md
+docs/phase-reports

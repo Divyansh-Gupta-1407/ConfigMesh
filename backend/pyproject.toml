@@ -1,0 +1,46 @@
+[project]
+name = "configmesh-backend"
+version = "0.1.0"
+description = "ConfigMesh control plane and configuration distribution backend"
+requires-python = ">=3.14"
+# Supported ranges live here. Exact versions are pinned in requirements*.txt.
+dependencies = [
+    "alembic>=1.20,<2",
+    "fastapi>=0.169,<0.170",
+    "psycopg[binary]>=3.3,<4",
+    "pydantic>=2.14,<3",
+    "pydantic-settings>=2.16,<3",
+    "sqlalchemy>=2.1,<2.2",
+    "uvicorn[standard]>=0.58,<0.59",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx2>=2.18,<3",
+    "mypy>=2.5,<3",
+    "pytest>=9.2,<10",
+    "pytest-cov>=7.1,<8",
+    "ruff>=0.17.8,<0.18",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = ["--strict-markers", "--strict-config"]
+markers = ["integration: requires a real external service such as PostgreSQL"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, import order, modern syntax, likely bugs, security
+select = ["E", "F", "I", "UP", "B", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"] # asserts and dummy credentials are normal in tests
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["app", "tests"]
