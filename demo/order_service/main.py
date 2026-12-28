@@ -1,0 +1,141 @@
+"""Order Service: uses the ConfigMesh C++ SDK to choose a payment gateway for each order."""
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Any
+from uuid import uuid4
+
+import httpx2
+from configmesh import Client, ConfigMeshError
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+FLAG_KEY = "new_payment_gateway"
+
+logger = logging.getLogger("uvicorn.error")
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="ORDER_SERVICE_")
+
+    user_service_url: str = "http://127.0.0.1:8001"
+    payment_service_url: str = "http://127.0.0.1:8003"
+    configmesh_url: str = "http://127.0.0.1:8000"
+    configmesh_organization_id: str
+    configmesh_environment: str = "production"
+
+
+class OrderRequest(BaseModel):
+    # Restricted because it becomes part of a URL.
+    user_id: str = Field(pattern=r"^[A-Za-z0-9_-]+$", max_length=100)
+    amount_cents: int = Field(gt=0)
+
+
+class Decision(BaseModel):
+    """Why this gateway was chosen."""
+
+    reason: str
+    bucket: int | None
+    rollout_percentage: int | None
+    config_version: int | None
+
+
+class Order(BaseModel):
+    id: str
+    user_id: str
+    amount_cents: int
+    gateway: str
+    payment_id: str
+    decision: Decision
+
+
+class ConfigurationStatus(BaseModel):
+    config_version: int | None
+
+
+settings = Settings()
+http = httpx2.Client(timeout=5)
+flags = Client(
+    base_url=settings.configmesh_url,
+    organization_id=settings.configmesh_organization_id,
+    environment=settings.configmesh_environment,
+)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    try:
+        flags.initialize()
+    except ConfigMeshError as error:
+        # Taking orders matters more than flags: start anyway, on the legacy gateway.
+        logger.warning("Starting without a configuration: %s", error)
+    yield
+    http.close()
+
+
+app = FastAPI(title="Order Service", lifespan=lifespan)
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/configuration")
+def get_configuration() -> ConfigurationStatus:
+    return ConfigurationStatus(config_version=flags.config_version)
+
+
+@app.post("/configuration/refresh")
+def refresh_configuration() -> ConfigurationStatus:
+    """Load the latest configuration. Phase 4 will make this automatic."""
+    try:
+        flags.initialize()
+    except ConfigMeshError as error:
+        raise HTTPException(503, str(error)) from error
+    return get_configuration()
+
+
+@app.post("/orders", status_code=201)
+def create_order(request: OrderRequest) -> Order:
+    user = _call("GET", f"{settings.user_service_url}/users/{request.user_id}")
+    attributes = {name: user[name] for name in ("country", "plan", "groups")}
+
+    # Runs inside this process, in C++. No request to ConfigMesh is made here.
+    evaluation = flags.evaluate(FLAG_KEY, user["id"], attributes)
+    # Without a configuration or the flag, `enabled` is false: the safe, legacy choice.
+    gateway = "new" if evaluation.enabled else "legacy"
+
+    order_id = uuid4().hex
+    payment = _call(
+        "POST",
+        f"{settings.payment_service_url}/gateways/{gateway}/payments",
+        {"order_id": order_id, "amount_cents": request.amount_cents},
+    )
+    return Order(
+        id=order_id,
+        user_id=user["id"],
+        amount_cents=request.amount_cents,
+        gateway=payment["gateway"],
+        payment_id=payment["id"],
+        decision=Decision(
+            reason=evaluation.reason,
+            bucket=evaluation.bucket,
+            rollout_percentage=evaluation.rollout_percentage,
+            config_version=evaluation.config_version,
+        ),
+    )
+
+
+def _call(method: str, url: str, body: dict[str, Any] | None = None) -> Any:
+    try:
+        response = http.request(method, url, json=body)
+    except httpx2.HTTPError as error:
+        raise HTTPException(502, "A required service is unavailable") from error
+    if response.status_code == 404:
+        raise HTTPException(404, response.json()["detail"])
+    if response.is_error:
+        raise HTTPException(502, "A required service returned an error")
+    return response.json()

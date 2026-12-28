@@ -5,16 +5,15 @@ Last updated: 2026-12-28
 | | |
 |---|---|
 | Current phase | None in progress |
-| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md) |
-| Next phase | Phase 3, **not yet authorized** |
+| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md), [Phase 3](phase-reports/phase-03-report.md) |
+| Next phase | Phase 4, **not yet authorized** |
 
 ## Implementation status
 
-The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The tables for users, memberships, API keys, audit logs and outbox events exist but are unused. There is no SDK, distribution, authentication, dashboard or deployment configuration.
+The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The tables for users, memberships, API keys, audit logs and outbox events exist but are unused. The C++ SDK downloads a configuration and evaluates flags in memory, also from Python, and three demo services use it. There is no automatic distribution, authentication, dashboard or deployment configuration.
 
 ## Pending phases
 
-3. C++ SDK and demo microservices
 4. Configuration distribution
 5. Reliability, consistency and recovery
 6. Security, authentication and RBAC
@@ -40,6 +39,10 @@ The backend API manages organizations, environments and typed feature flags, and
 | Configuration changes lock their organization's row | Prevents duplicate version numbers and missed changes |
 | Buckets use MurmurHash3 of `flag_key:user_id`, modulo 100 | Standard, stable and short enough to write identically in C++ |
 | The first matching rule decides, using its own percentage | Predictable, and covers group rollouts and blocking |
+| D6: the SDK takes an optional user | Rollouts and targeting depend on the user |
+| D7: the SDK sends the API key but needs `organization_id` until Phase 6 | The backend cannot check keys yet |
+| Python uses the C++ SDK through pybind11 | Runs the real SDK inside the application, without a second implementation |
+| The SDK rejects snapshots it does not fully understand | A guess could enable a feature for the wrong users |
 | Synchronous database access | Simpler, and sufficient for a management API |
 
 ## Outstanding issues
@@ -48,8 +51,6 @@ The backend API manages organizations, environments and typed feature flags, and
 
 | ID | Phase | Issue |
 |---|---|---|
-| D6 | 3 | The sample `is_enabled("flag")` call takes no user. The engine accepts an optional user ID and attributes, so the SDK should offer both forms |
-| D7 | 3 | The SDK sends an API key from Phase 3, but keys are implemented in Phase 6 |
 | D8 | 5 | It is not stated whether last-known-good configuration must survive an application restart, which needs a disk copy |
 | D10 | 4 | The sample event names one `flag_key`, but versions now belong to an environment; the version number should decide what to synchronize |
 | D9 | 6 | There is no permission matrix, and Platform Administrator is the only administrative role, so nobody administers a single organization |
@@ -68,9 +69,15 @@ The backend API manages organizations, environments and typed feature flags, and
 - Rollout percentages are whole numbers.
 - Archived flags cannot be restored, and organizations and environments cannot be deleted.
 - Each version stores a complete snapshot, and old versions are never removed, so storage grows with every change.
-- `libcurl` headers (Phase 3) and Node.js (Phase 7) are not installed. `nlohmann/json` and a C++ test framework are also needed for Phase 3.
+- The SDK loads changes only when the application calls `initialize()` again, until Phase 4. It does not retry or keep a copy on disk until Phase 5.
+- The SDK has been tested only on Linux with GCC 15.
+- Building the SDK needs `libcurl4-openssl-dev`. Phase 7 needs Node.js. Neither is installed.
 - The machine has 3.3 GiB of memory, with about 1.1 GiB available while ForgeFlow is running. The complete container stack may not fit alongside it.
 
 ## Tests performed
 
-245 tests pass: 166 unit and 79 integration tests against PostgreSQL 17. See the [Phase 2 report](phase-reports/phase-02-report.md#11-tests-performed).
+- Backend: 245 tests pass, 79 of them against PostgreSQL 17.
+- C++ SDK: 15 tests pass, also with address, undefined behaviour and thread sanitizers.
+- Python module and demo services: 89 tests pass.
+
+See the [Phase 3 report](phase-reports/phase-03-report.md#11-tests-performed).

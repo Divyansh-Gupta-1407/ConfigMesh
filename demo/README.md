@@ -1,0 +1,48 @@
+# Demo Services
+
+Three independent applications show ConfigMesh in use. The Order Service asks the C++ SDK which payment gateway to use for each order.
+
+```mermaid
+flowchart LR
+    C[Customer] -- POST /orders --> O[Order Service :8002]
+    O -- country, plan, groups --> U[User Service :8001]
+    O -- "in memory" --> S[C++ SDK]
+    O -- legacy or new gateway --> P[Payment Service :8003]
+    B[ConfigMesh :8000] -. "snapshot, at start and on refresh" .-> S
+```
+
+Only the Order Service knows about ConfigMesh. If ConfigMesh is down when it starts, it uses the legacy gateway.
+
+## Setup
+
+Install the libcurl development files listed in the [SDK README](../sdk/README.md#requirements). Then, from `demo/`:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/pip install ../sdk/python    # compiles the C++ SDK; takes a minute
+```
+
+After changing the SDK, reinstall it with `.venv/bin/pip install --force-reinstall --no-deps ../sdk/python`.
+
+## Demonstration
+
+Start the [ConfigMesh API](../README.md#run-the-api) in another terminal, then:
+
+```bash
+.venv/bin/python run_demo.py
+```
+
+It creates a new organization, starts the services, and places 100 orders at each of several rollout settings.
+
+At 20% you will see 10 of 100 users on the new gateway, not 20. That is chance: percentages are approximate for small groups. The same flag gives 19.9% for 1,000 users and 20.0% for 10,000.
+
+## Tests
+
+```bash
+.venv/bin/pytest
+.venv/bin/ruff check . ../sdk/python
+.venv/bin/mypy
+```
+
+These cover the services and the Python module. The services run as real processes with a simulated ConfigMesh, so no database is needed. The tests confirm that 20 orders cause only one request to ConfigMesh, and that orders continue after it is switched off.

@@ -19,7 +19,7 @@ Paths start with `/api/v1/organizations`. `{org}` is an organization's UUID; `{e
 | `GET /{org}/environments/{env}/flags` | List flag states in an environment |
 | `GET`, `PATCH /{org}/environments/{env}/flags/{flag}` | Read or change one flag's state |
 | `POST /{org}/environments/{env}/evaluate` | Evaluate a flag for a user and explain the result |
-| `GET /{org}/environments/{env}/configuration` | Latest version with its snapshot |
+| `GET /{org}/environments/{env}/configuration` | Latest version with its snapshot; used by the SDK |
 | `GET /{org}/environments/{env}/versions` | Version history, newest first, without snapshots |
 | `GET /{org}/environments/{env}/versions/{number}` | One version with its snapshot |
 
@@ -86,7 +86,7 @@ POST /api/v1/organizations/{org}/environments/production/evaluate
 }
 ```
 
-This endpoint is for testing and troubleshooting. It reads the database on every call, so applications should not use it for normal traffic; the SDK evaluates locally. An unknown flag returns 200 with the reason `FLAG_NOT_FOUND`, as the SDK will. See [Feature Evaluation](evaluation.md) for the rules and reasons.
+This endpoint is for testing and troubleshooting. It reads the database on every call, so applications should use the [SDK](../../sdk/README.md) instead, which evaluates locally. An unknown flag returns 200 with the reason `FLAG_NOT_FOUND`, as the SDK will. See [Feature Evaluation](evaluation.md) for the rules and reasons.
 
 ## Errors
 

@@ -2,7 +2,7 @@
 
 ConfigMesh is a distributed feature flag and dynamic configuration management platform. Teams manage flags centrally, and applications evaluate them locally through a C++17 SDK instead of making a network request for every check.
 
-> **Status:** Phase 2 is complete. The backend manages organizations, environments, feature flags and configuration versions, and evaluates percentage rollouts and targeting rules. The SDK, authentication and the dashboard are not built yet. See [Project status](docs/PROJECT_STATUS.md).
+> **Status:** Phase 3 is complete. The backend manages and versions feature flags, and the C++ SDK evaluates them inside applications. Automatic updates, authentication and the dashboard are not built yet. See [Project status](docs/PROJECT_STATUS.md).
 
 ## Repository layout
 
@@ -13,12 +13,14 @@ ConfigMesh is a distributed feature flag and dynamic configuration management pl
 | `backend/app/modules/` | The five backend modules |
 | `backend/migrations/` | Database migrations |
 | `backend/tests/` | Unit and integration tests |
+| `sdk/` | C++ SDK and its Python module; see its [README](sdk/README.md) |
+| `demo/` | Three demo services that use the SDK; see their [README](demo/README.md) |
 | `spec/` | Evaluation test data shared by all implementations |
 | `docs/` | Requirements, architecture, conventions and phase reports |
 
 ## Backend setup
 
-You need Python 3.14 and Docker. Run everything from `backend/`:
+You need Python 3.14 and Docker. The SDK and demo have further [requirements](sdk/README.md#requirements). Run everything from `backend/`:
 
 ```bash
 cd backend
@@ -57,6 +59,8 @@ Open <http://127.0.0.1:8000/docs> to try the API.
 
 ## Checks
 
+These are for the backend. The SDK and demo READMEs describe their own.
+
 The integration tests need the database container. They use their own databases, `configmesh_test` and `configmesh_test_migrations`, and only run a connection check against `configmesh`.
 
 ```bash
@@ -72,5 +76,6 @@ pytest -m "not integration"    # without a database
 - [Project brief](docs/project-brief.md)
 - [Functional](docs/requirements/functional-requirements.md) and [non-functional](docs/requirements/non-functional-requirements.md) requirements
 - [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md) and [feature evaluation](docs/architecture/evaluation.md)
+- [C++ SDK](sdk/README.md) and [demo services](demo/README.md)
 - [Development conventions](docs/development/conventions.md)
 - [Phase reports](docs/phase-reports/)

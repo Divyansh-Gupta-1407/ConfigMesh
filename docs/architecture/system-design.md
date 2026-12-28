@@ -133,6 +133,10 @@ Its major components will include:
 8. Automatic reconnection.
 9. Last-known-good configuration handling.
 
+Components 1 to 4 are implemented, along with snapshot validation; see the [SDK documentation](../../sdk/README.md). The update listener, synchronization, version validation, reconnection and last-known-good handling belong to Phases 4 and 5.
+
+Python applications use the same C++ code through a pybind11 module.
+
 Feature evaluation must happen locally without requiring network communication for every evaluation.
 
 Configuration replacement must be atomic to prevent partially downloaded snapshots from becoming active.

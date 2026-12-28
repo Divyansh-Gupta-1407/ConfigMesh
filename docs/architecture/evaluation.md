@@ -3,7 +3,7 @@
 This defines how ConfigMesh decides whether a user receives a flag. Every implementation must follow it exactly; otherwise the same user could get different answers from different services.
 
 - Python implementation: `backend/app/modules/rollout/`
-- C++ SDK: Phase 3
+- C++ implementation: `sdk/src/`
 - Shared test data for all implementations: `spec/hash-vectors.json` and `spec/evaluation-cases.json`
 
 Evaluation uses only a [configuration snapshot](database-design.md#configuration-versions), a flag key, an optional user ID and optional user attributes. It needs no database or network access.
@@ -38,6 +38,7 @@ enabled = bucket < rollout_percentage
 - **Stable:** a bucket depends only on the flag key and user ID, so it is the same in every environment, service and version.
 - **Growing:** raising 5% to 20% keeps buckets 0 to 4 and adds 5 to 19.
 - **Independent:** the flag key is part of the hash, so different flags choose different users.
+- **Approximate for small groups:** 20% of 100 users is typically between 12 and 28 people. The share approaches 20% as the number of users grows.
 - **Exact:** user IDs are hashed as they are. `User_1`, `user_1` and `user_1` with a trailing space are three users.
 
 If the user ID is missing or empty, there is no bucket. 0% and 100% still work; any other percentage gives "not enabled" with the reason `USER_ID_REQUIRED`.

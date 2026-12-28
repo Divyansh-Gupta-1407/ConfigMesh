@@ -1,0 +1,36 @@
+[project]
+name = "configmesh-demo"
+version = "0.1.0"
+description = "Three independent services that demonstrate ConfigMesh"
+requires-python = ">=3.14"
+# The Order Service also needs the SDK, installed from ../sdk/python.
+dependencies = [
+    "fastapi>=0.169,<0.170",
+    "httpx2>=2.18,<3",
+    "pydantic-settings>=2.16,<3",
+    "uvicorn>=0.58,<0.59",
+]
+
+[project.optional-dependencies]
+dev = ["mypy>=2.5,<3", "pytest>=9.2,<10", "ruff>=0.17.8,<0.18"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "../sdk/python/tests"]
+pythonpath = ["."]
+addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+"services.py" = ["S603"] # Starts only this project's own services.
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+files = [".", "../sdk/python/tests"]

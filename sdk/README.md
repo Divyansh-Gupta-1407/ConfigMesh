@@ -1,0 +1,135 @@
+# ConfigMesh SDK
+
+A C++17 library that downloads an environment's configuration once and then evaluates feature flags in memory. Python applications can use the same C++ code through the module in `python/`.
+
+The SDK does not yet update itself: call `initialize()` again to load changes. Automatic updates arrive in Phase 4, and reconnection and a copy on disk in Phase 5.
+
+## Requirements
+
+A C++17 compiler (tested with GCC 15), CMake 3.24 or newer, and the libcurl development files:
+
+```bash
+sudo apt install libcurl4-openssl-dev
+```
+
+CMake downloads nlohmann/json 3.12.0, and GoogleTest 1.18.0 for the tests, and verifies their checksums.
+
+## Build and test
+
+From the repository root:
+
+```bash
+cmake -S sdk -B sdk/build
+cmake --build sdk/build -j2
+ctest --test-dir sdk/build --output-on-failure
+```
+
+## Use in C++
+
+Add the SDK to your CMake project:
+
+```cmake
+add_subdirectory(path/to/ConfigMesh/sdk configmesh)
+target_link_libraries(your_application PRIVATE configmesh::configmesh)
+```
+
+```cpp
+#include <configmesh/client.hpp>
+#include <iostream>
+
+int main() {
+  configmesh::Options options;
+  options.base_url = "http://127.0.0.1:8000";
+  options.organization_id = "YOUR_ORGANIZATION_ID";
+  options.environment = "production";
+  configmesh::Client client(options);
+
+  try {
+    client.initialize();
+  } catch (const configmesh::Error& error) {
+    std::cerr << error.what() << "\n";  // The client still works and returns fallbacks.
+  }
+
+  const configmesh::User user{"user_123", {{"country", "IN"}, {"age", 30}}};
+  if (client.is_enabled("new_payment_gateway", user)) {
+    std::cout << "new gateway\n";
+  } else {
+    std::cout << "existing gateway\n";
+  }
+}
+```
+
+| Method | Returns |
+|---|---|
+| `initialize()` | Nothing. Downloads the latest configuration; throws `Error` on failure and keeps the previous one |
+| `is_enabled(flag, user, fallback)` | Whether the user receives the flag |
+| `get_value(flag, user, fallback)` | The user's value, for string, number and JSON flags |
+| `evaluate(flag, user)` | The result with its reason, bucket, percentage, rule and version |
+| `config_version()` | The version in use, if any |
+
+- `user` and `fallback` are optional. A partial rollout needs a user; without one the flag counts as not enabled.
+- The fallback is used only when there is no answer: nothing has been downloaded, or the flag does not exist. A disabled flag *is* an answer.
+- Create one client per application and share it between threads.
+
+### Differences from the original sketch
+
+| Original | Now | Reason |
+|---|---|---|
+| `Client client({.api_key = ...})` | Set the fields of `Options` one by one | That syntax is C++20 |
+| `is_enabled(flag)` only | Optional user and fallback | Rollouts and targeting depend on the user |
+| `api_key` identifies the client | `organization_id` is required; `api_key` is sent but ignored by the backend | API keys arrive in Phase 6 |
+
+## Use in Python
+
+```bash
+pip install ./sdk/python
+```
+
+```python
+from configmesh import Client
+
+client = Client(
+    base_url="http://127.0.0.1:8000",
+    organization_id="YOUR_ORGANIZATION_ID",
+    environment="production",
+)
+client.initialize()
+client.is_enabled("new_payment_gateway", "user_123", {"country": "IN"})
+```
+
+A failed download raises `ConfigMeshError`.
+
+## How it works
+
+```mermaid
+flowchart LR
+    B[ConfigMesh backend] -- "initialize(): one HTTP request" --> P[Check the complete snapshot]
+    P -- valid --> S[(Snapshot in memory)]
+    P -- invalid --> X[Error; keep the previous snapshot]
+    A[Application] -- is_enabled --> E[Evaluate]
+    S --> E
+    E --> A
+```
+
+- **Nothing partial is used.** A snapshot is checked completely before it replaces the current one. An unknown operator or a newer `schema_version` is an error, not a guess.
+- **Updates do not disturb evaluations.** A snapshot never changes. An update swaps a pointer, and evaluations in progress finish with the snapshot they started with.
+- **Same answers everywhere.** The SDK follows the [evaluation specification](../docs/architecture/evaluation.md) and passes the same test cases as the backend.
+
+| File | Role |
+|---|---|
+| `include/configmesh/client.hpp` | The public interface |
+| `src/client.cpp` | Holds the current snapshot |
+| `src/http.cpp` | Downloads with libcurl |
+| `src/snapshot.cpp` | Reads and checks a snapshot |
+| `src/evaluator.cpp` | Rules and percentages |
+| `src/hashing.cpp` | Buckets |
+| `python/bindings.cpp` | Converts between Python and C++ types |
+
+### Why a native Python module
+
+| Option | Assessment |
+|---|---|
+| **pybind11 module (chosen)** | Runs the C++ code inside the application; errors and types convert naturally. Must be compiled for each platform |
+| `ctypes` with a C interface | No extra library, but needs a hand-written C layer and manual memory management |
+| Separate SDK process | Works with any language, but every check would need a call to another process |
+| Rewrite in Python | A second implementation to keep identical, and it would not demonstrate the C++ SDK |

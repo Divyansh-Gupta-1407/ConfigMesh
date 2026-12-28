@@ -1,6 +1,6 @@
 # Development Conventions
 
-These cover the Python backend. C++ and frontend conventions will be added in the phases that introduce that code.
+These cover the Python backend and the C++ SDK. Frontend conventions will be added with that code.
 
 ## Code
 
@@ -56,6 +56,22 @@ Autogenerate misses triggers and `CHECK` constraints on existing tables. Never e
 - Cover failure cases as well as success.
 - An unavailable database makes integration tests fail, not skip, so a missing check is never mistaken for a pass.
 
+## C++
+
+- C++17, in the style of the existing files: `PascalCase` types, `snake_case` functions and `kPascalCase` constants.
+- Resources are owned by objects (RAII); no manual `delete` or `curl_easy_cleanup`.
+- `include/configmesh/` is the public interface. Everything in `src/` is internal and in the namespace `configmesh::detail`.
+- Snapshots are never modified after parsing. Share them through `std::shared_ptr<const Snapshot>`.
+- `python/bindings.cpp` only converts types; behaviour belongs in C++.
+- The code must compile without warnings. After changing threading or memory handling, also test with sanitizers:
+
+```bash
+cmake -S sdk -B sdk/build/tsan -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=thread"
+cmake --build sdk/build/tsan -j2 && sdk/build/tsan/tests/configmesh_tests
+```
+
+Use `-fsanitize=address,undefined` in the same way for memory errors.
+
 ## Dependencies
 
 `pyproject.toml` holds the version ranges we support. `requirements.txt` (runtime) and `requirements-dev.txt` (runtime plus tools) pin exact versions and are generated, so do not edit them by hand.
@@ -68,5 +84,7 @@ uv pip compile pyproject.toml --python-version 3.14 -o requirements.txt
 uv pip compile pyproject.toml --python-version 3.14 --extra dev -c requirements.txt -o requirements-dev.txt
 python -m pip install -r requirements-dev.txt
 ```
+
+`demo/` works the same way. C++ dependencies are pinned by version and checksum in the `CMakeLists.txt` files.
 
 Add `--upgrade` to both compile commands to move to newer versions. Installing does not remove packages that are no longer listed; recreate `.venv` for that.
