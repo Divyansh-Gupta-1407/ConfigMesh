@@ -1,0 +1,69 @@
+# API Design
+
+With the server running, interactive documentation is at <http://127.0.0.1:8000/docs> and the OpenAPI document is at `/openapi.json`. Both are generated from the code. This page explains the conventions.
+
+> **There is no authentication until Phase 6.** Anyone who can reach the API can read and change everything. Keep it bound to `127.0.0.1`.
+
+## Endpoints
+
+Paths start with `/api/v1/organizations`. `{org}` is an organization's UUID; `{env}` and `{flag}` are keys such as `production` and `new_payment_gateway`.
+
+| Method and path | Purpose |
+|---|---|
+| `POST /`, `GET /` (without the trailing slash) | Create or list organizations |
+| `GET`, `PATCH /{org}` | Read or rename an organization |
+| `POST`, `GET /{org}/environments` | Create or list environments |
+| `GET`, `PATCH /{org}/environments/{env}` | Read or rename an environment |
+| `POST`, `GET /{org}/flags` | Create or list flags (`?include_archived=true`) |
+| `GET`, `PATCH`, `DELETE /{org}/flags/{flag}` | Read, update or archive a flag |
+| `GET /{org}/environments/{env}/flags` | List flag states in an environment |
+| `GET`, `PATCH /{org}/environments/{env}/flags/{flag}` | Read or change one flag's state |
+| `GET /{org}/environments/{env}/configuration` | Latest version with its snapshot |
+| `GET /{org}/environments/{env}/versions` | Version history, newest first, without snapshots |
+| `GET /{org}/environments/{env}/versions/{number}` | One version with its snapshot |
+
+`GET /health` reports that the process is running. It does not check the database.
+
+## Conventions
+
+- **Keys** start with a lowercase letter and contain lowercase letters, digits, `_` and `-`, up to 100 characters. They cannot be changed.
+- **PATCH** changes only the fields sent. `null` and unknown fields are rejected.
+- **Lists** return `{"items": [...], "total": n}` and accept `limit` (1 to 100, default 50) and `offset`.
+- **DELETE** on a flag archives it. Repeating the request also returns 204.
+- Organizations and environments cannot be deleted.
+
+## Flags
+
+```json
+POST /api/v1/organizations/{org}/flags
+{"key": "payment-timeout", "name": "Payment timeout", "value_type": "number", "default_value": 30}
+
+PATCH /api/v1/organizations/{org}/environments/production/flags/payment-timeout
+{"enabled": true, "value": 60}
+```
+
+`value_type` defaults to `boolean`. `default_value` is required for every other type. A new flag is disabled in every environment.
+
+Values are limited to what PostgreSQL, Python, C++ and JavaScript all represent identically:
+
+- At most 32 KiB, and 20 levels of nesting.
+- Numbers within ±(2^53 − 1); no `NaN` or infinity.
+- No NUL characters or incomplete Unicode characters.
+
+## Errors
+
+| Status | Meaning |
+|---|---|
+| 400 | The body cannot be parsed |
+| 404 | Not found in this organization |
+| 409 | The key is taken, or the flag is archived |
+| 422 | Validation failed |
+| 503 | The database is unavailable |
+
+`detail` is a message, except for 422, where it is a list of problems:
+
+```json
+{"detail": [{"type": "invalid_value", "loc": ["body", "value"], "msg": "must be a number"}]}
+```
+
+Rejected input is not repeated in the response, because it may be sensitive.

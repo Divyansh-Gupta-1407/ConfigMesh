@@ -82,6 +82,7 @@ It will store:
 - Environments.
 - API keys.
 - Feature flags.
+- Flag states for each environment.
 - Configuration versions.
 - Audit logs.
 - Outbox events.
@@ -89,6 +90,8 @@ It will store:
 Every successful configuration change must be persisted transactionally with its corresponding outbox event.
 
 Configuration versions must remain immutable.
+
+The implemented schema is described in [Database Design](database-design.md). Outbox events are not written until Phase 4.
 
 ## 5. Event Distribution Architecture
 

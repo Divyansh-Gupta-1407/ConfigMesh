@@ -43,4 +43,4 @@ select = ["E", "F", "I", "UP", "B", "S"]
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app", "tests"]
+files = ["app", "migrations", "tests"]

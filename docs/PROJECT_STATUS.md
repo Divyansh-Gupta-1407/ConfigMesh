@@ -5,16 +5,15 @@ Last updated: 2026-12-28
 | | |
 |---|---|
 | Current phase | None in progress |
-| Completed phases | [Phase 0](phase-reports/phase-00-report.md) |
-| Next phase | Phase 1, **not yet authorized** |
+| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md) |
+| Next phase | Phase 2, **not yet authorized** |
 
 ## Implementation status
 
-The backend has its package structure, pinned dependencies, a tested settings loader and quality tooling. There is no API, database schema, SDK, dashboard or deployment configuration.
+The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. The tables for users, memberships, API keys, audit logs and outbox events exist but are unused. There is no evaluation, SDK, distribution, authentication, dashboard or deployment configuration.
 
 ## Pending phases
 
-1. Core backend and configuration management
 2. Feature evaluation and rollout engine
 3. C++ SDK and demo microservices
 4. Configuration distribution
@@ -34,18 +33,15 @@ The backend has its package structure, pinned dependencies, a tested settings lo
 | Settings fail at startup when invalid | Finds mistakes before the application serves traffic |
 | `httpx2` for API tests | The installed Starlette deprecates `httpx` for its test client |
 | Redis client and settings not added | Nothing uses Redis before Phase 4 |
+| D1: one version sequence per environment, each a complete snapshot | The SDK downloads an environment's flags together |
+| D2: `flag_environment_states` holds per-environment state | The same flag can differ between environments |
+| D3: flags carry typed values | Covers dynamic configuration (FR-11) without a second system |
+| D4: flags are archived and their keys never reused | Preserves history |
+| D5: the API is for localhost only until Phase 6 | There is no authentication yet |
+| Configuration changes lock their organization's row | Prevents duplicate version numbers and missed changes |
+| Synchronous database access | Simpler, and sufficient for a management API |
 
 ## Outstanding issues
-
-### Decide before or during Phase 1
-
-| ID | Issue | Recommendation |
-|---|---|---|
-| D1 | The scope of a version number is undefined. The sample event has both a `flag_key` and a `version`, but the SDK downloads whole snapshots. | One increasing version per environment, covering all its flags |
-| D2 | Flags belong to an organization but are configured per environment (FR-04), and no listed entity holds per-environment state. | Keep flag identity in `feature_flags`; add a table for its state in each environment |
-| D3 | FR-11 requires non-boolean values such as timeouts, but no phase or entity covers them. | Decide in Phase 1 whether flags carry typed values or configuration is a separate entity |
-| D4 | FR-05 says "delete"; Phase 1 says "deletion or deactivation"; FR-12 forbids losing history. | Archive flags instead of deleting rows |
-| D5 | APIs exist from Phase 1, but authentication arrives in Phase 6. | Bind to localhost only until Phase 6 |
 
 ### Decide in later phases
 
@@ -54,19 +50,24 @@ The backend has its package structure, pinned dependencies, a tested settings lo
 | D6 | 3 | The sample `is_enabled("flag")` call takes no user, but rollouts and targeting need one |
 | D7 | 3 | The SDK sends an API key from Phase 3, but keys are implemented in Phase 6 |
 | D8 | 5 | It is not stated whether last-known-good configuration must survive an application restart, which needs a disk copy |
+| D10 | 4 | The sample event names one `flag_key`, but versions now belong to an environment; the version number should decide what to synchronize |
 | D9 | 6 | There is no permission matrix, and Platform Administrator is the only administrative role, so nobody administers a single organization |
 
 ### Documentation
 
-- The master prompt refers to `database-design.md` and `api-design.md`, which do not exist. They should be created in Phase 1 with the real schema and API.
 - FR-08 says "consistent hashing", which is a different technique (distributing keys between servers). The requirement describes *deterministic* hashing.
 - The system design calls the same component both "Rollout Module" and "Rollout Engine".
 
 ## Known limitations
 
+- The API has no authentication.
+- User management (FR-02) is not assigned to any phase task. Phase 6 is the natural place.
+- Simultaneous edits to the same flag are both recorded, but the later one wins without a warning until Phase 5.
+- Archived flags cannot be restored, and organizations and environments cannot be deleted.
+- Each version stores a complete snapshot, and old versions are never removed, so storage grows with every change.
 - `libcurl` headers (Phase 3) and Node.js (Phase 7) are not installed. `nlohmann/json` and a C++ test framework are also needed for Phase 3.
 - The machine has 3.3 GiB of memory, with about 1.1 GiB available while ForgeFlow is running. The complete container stack may not fit alongside it.
 
 ## Tests performed
 
-8 unit tests and 1 PostgreSQL integration test pass. See the [Phase 0 report](phase-reports/phase-00-report.md#11-tests-performed).
+97 tests pass: 36 unit and 61 integration tests against PostgreSQL 17. See the [Phase 1 report](phase-reports/phase-01-report.md#11-tests-performed).

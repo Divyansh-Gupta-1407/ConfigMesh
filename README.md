@@ -2,14 +2,16 @@
 
 ConfigMesh is a distributed feature flag and dynamic configuration management platform. Teams manage flags centrally, and applications evaluate them locally through a C++17 SDK instead of making a network request for every check.
 
-> **Status:** Phase 0 (foundation) is complete. There is no runnable application yet. See [Project status](docs/PROJECT_STATUS.md).
+> **Status:** Phase 1 is complete. The backend manages organizations, environments, feature flags and configuration versions. Rollouts, the SDK, authentication and the dashboard are not built yet. See [Project status](docs/PROJECT_STATUS.md).
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `backend/app/core/` | Shared infrastructure; currently the settings loader |
-| `backend/app/modules/` | The five backend modules; currently empty packages |
+| `backend/app/main.py` | Application entry point |
+| `backend/app/core/` | Shared infrastructure: settings, database and errors |
+| `backend/app/modules/` | The five backend modules |
+| `backend/migrations/` | Database migrations |
 | `backend/tests/` | Unit and integration tests |
 | `docs/` | Requirements, architecture, conventions and phase reports |
 
@@ -25,33 +27,49 @@ python -m pip install -r requirements-dev.txt
 cp -n .env.example .env        # -n keeps an existing .env
 ```
 
+### Database
+
+Create a PostgreSQL container. Its data is kept in the `configmesh-pgdata` volume:
+
+```bash
+docker run -d --name configmesh-postgres \
+  -e POSTGRES_USER=configmesh -e POSTGRES_PASSWORD=configmesh_dev -e POSTGRES_DB=configmesh \
+  -v configmesh-pgdata:/var/lib/postgresql/data \
+  -p 127.0.0.1:5433:5432 postgres:17-alpine
+until docker exec configmesh-postgres pg_isready -h 127.0.0.1 -U configmesh; do sleep 1; done
+```
+
+Later, use `docker stop configmesh-postgres` and `docker start configmesh-postgres`.
+
+ConfigMesh uses host port **5433** so that it does not collide with another PostgreSQL on the default port, 5432.
+
+### Run the API
+
+```bash
+alembic upgrade head
+uvicorn --factory app.main:create_app --reload
+```
+
+Open <http://127.0.0.1:8000/docs> to try the API.
+
+> There is no authentication until Phase 6. Do not make the server reachable from other machines.
+
 ## Checks
+
+The integration tests need the database container. They use their own databases, `configmesh_test` and `configmesh_test_migrations`, and only run a connection check against `configmesh`.
 
 ```bash
 ruff check .
 ruff format --check .
 mypy
-pytest -m "not integration"
+pytest                         # everything
+pytest -m "not integration"    # without a database
 ```
-
-The integration test needs the PostgreSQL database named in `.env`. This starts a disposable one, whose data is deleted when it stops:
-
-```bash
-docker run -d --rm --name configmesh-postgres \
-  -e POSTGRES_USER=configmesh -e POSTGRES_PASSWORD=configmesh_dev -e POSTGRES_DB=configmesh \
-  -p 127.0.0.1:5433:5432 postgres:17-alpine
-until docker exec configmesh-postgres pg_isready -h 127.0.0.1 -U configmesh; do sleep 1; done
-
-pytest -m integration
-docker stop configmesh-postgres
-```
-
-ConfigMesh uses host port **5433** so that it does not collide with another PostgreSQL on the default port, 5432.
 
 ## Documentation
 
 - [Project brief](docs/project-brief.md)
 - [Functional](docs/requirements/functional-requirements.md) and [non-functional](docs/requirements/non-functional-requirements.md) requirements
-- [System design](docs/architecture/system-design.md)
+- [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md) and [API design](docs/architecture/api-design.md)
 - [Development conventions](docs/development/conventions.md)
 - [Phase reports](docs/phase-reports/)

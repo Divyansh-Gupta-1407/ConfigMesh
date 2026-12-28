@@ -10,6 +10,32 @@ These cover the Python backend. C++ and frontend conventions will be added in th
 - Read configuration through `app.core.config.get_settings()`, never `os.environ`.
 - Comments explain why, not what.
 
+## Module files
+
+| File | Contains |
+|---|---|
+| `models.py` | Database tables |
+| `schemas.py` | Request and response formats |
+| `service.py` | Business rules; knows nothing about HTTP |
+| `router.py` | HTTP endpoints; calls the service and contains no rules |
+
+Services raise the errors in `app/core/errors.py`, which become HTTP responses there.
+
+## Database
+
+- One request is one transaction, committed by `SessionDep`. Services call `flush()`, never `commit()`.
+- Code that can change a snapshot must call `lock_organization()` before reading, and `publish_version()` after writing.
+- Compare JSON values with `canonical_json()`, because Python treats `1` and `True` as equal.
+
+To change the schema, edit the models, then create and review a migration:
+
+```bash
+alembic revision --autogenerate --rev-id 0002 -m "describe the change"
+alembic upgrade head
+```
+
+Autogenerate misses triggers and `CHECK` constraints on existing tables. Never edit a migration that has been committed; add another.
+
 ## Configuration and secrets
 
 - Every variable starts with `CONFIGMESH_`. Real environment variables override `backend/.env`.
@@ -22,8 +48,9 @@ These cover the Python backend. C++ and frontend conventions will be added in th
 | Kind | Location | Rule |
 |---|---|---|
 | Unit | `tests/unit/` | No network, database or developer `.env` |
-| Integration | `tests/integration/` | Marked `@pytest.mark.integration`; uses real services, not mocks |
+| Integration | `tests/integration/` | Marked `integration` automatically; uses real services, not mocks |
 
+- Integration tests use the `tenant` fixture, which gives each test its own organization.
 - Name tests after behaviour: `test_missing_database_url_is_rejected`.
 - Cover failure cases as well as success.
 - An unavailable database makes integration tests fail, not skip, so a missing check is never mistaken for a pass.

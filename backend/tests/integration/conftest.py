@@ -1,0 +1,119 @@
+"""Fixtures for tests that use a real PostgreSQL server.
+
+Tests run in a separate database named after the configured one plus "_test",
+which is recreated for every run. The development database is never touched.
+"""
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from uuid import uuid7
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, create_engine, make_url, text
+
+from app.core.config import BACKEND_DIR, Settings, get_settings
+from app.main import create_app
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    for item in items:
+        if Path(__file__).parent in item.path.parents:
+            item.add_marker(pytest.mark.integration)
+
+
+def recreate_database(suffix: str) -> Settings:
+    """Create an empty database next to the configured one."""
+    url = make_url(str(get_settings().database_url))
+    name = f"{url.database}{suffix}"
+    admin = create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    quoted = admin.dialect.identifier_preparer.quote(name)
+    with admin.connect() as connection:
+        connection.execute(text(f"DROP DATABASE IF EXISTS {quoted} WITH (FORCE)"))
+        connection.execute(text(f"CREATE DATABASE {quoted}"))
+    admin.dispose()
+    test_url = url.set(database=name).render_as_string(hide_password=False)
+    return Settings.model_validate({"database_url": test_url})
+
+
+def alembic_config(settings: Settings) -> Config:
+    config = Config(BACKEND_DIR / "alembic.ini")
+    config.attributes["settings"] = settings
+    return config
+
+
+@pytest.fixture(scope="session")
+def settings() -> Settings:
+    settings = recreate_database("_test")
+    command.upgrade(alembic_config(settings), "head")
+    return settings
+
+
+@pytest.fixture(scope="session")
+def engine(settings: Settings) -> Iterator[Engine]:
+    """Direct database access, bypassing the application."""
+    engine = create_engine(str(settings.database_url))
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def client(settings: Settings) -> Iterator[TestClient]:
+    with TestClient(create_app(settings)) as client:
+        yield client
+
+
+@dataclass
+class Tenant:
+    """An organization of its own for each test, so tests cannot affect each other."""
+
+    client: TestClient
+    id: str
+
+    def request(self, method: str, path: str, status: int, json: Any = None) -> Any:
+        response = self.client.request(method, f"/api/v1/organizations/{self.id}{path}", json=json)
+        assert response.status_code == status, response.text
+        return response.json() if response.content else None
+
+    def get(self, path: str, status: int = 200) -> Any:
+        return self.request("GET", path, status)
+
+    def post(self, path: str, json: Any, status: int = 201) -> Any:
+        return self.request("POST", path, status, json)
+
+    def patch(self, path: str, json: Any, status: int = 200) -> Any:
+        return self.request("PATCH", path, status, json)
+
+    def delete(self, path: str, status: int = 204) -> Any:
+        return self.request("DELETE", path, status)
+
+    def add_environment(self, key: str) -> Any:
+        return self.post("/environments", {"key": key, "name": key.title()})
+
+    def add_flag(self, key: str, **fields: Any) -> Any:
+        return self.post("/flags", {"key": key, "name": key, **fields})
+
+    def configuration(self, environment: str) -> Any:
+        return self.get(f"/environments/{environment}/configuration")
+
+
+def create_tenant(client: TestClient) -> Tenant:
+    response = client.post(
+        "/api/v1/organizations", json={"key": f"org-{uuid7().hex}", "name": "Test"}
+    )
+    assert response.status_code == 201, response.text
+    return Tenant(client, response.json()["id"])
+
+
+@pytest.fixture
+def tenant(client: TestClient) -> Tenant:
+    return create_tenant(client)
+
+
+@pytest.fixture
+def other_tenant(client: TestClient) -> Tenant:
+    return create_tenant(client)
