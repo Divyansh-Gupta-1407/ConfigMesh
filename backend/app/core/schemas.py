@@ -2,23 +2,28 @@
 
 from typing import Annotated, Self
 
-from fastapi import Query
+from fastapi import Path, Query
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints, model_validator
 
+# Beyond this, JavaScript numbers and C++ doubles can no longer hold every integer.
+MAX_NUMBER = 2**53 - 1
 
-def _reject_nul(value: str) -> str:
+
+def reject_nul(value: str) -> str:
     if "\x00" in value:  # PostgreSQL text cannot store it.
         raise ValueError("must not contain NUL characters")
     return value
 
 
-Key = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]*$", max_length=100)]
+_KEY_PATTERN = r"^[a-z][a-z0-9_-]*$"
+Key = Annotated[str, StringConstraints(pattern=_KEY_PATTERN, max_length=100)]
+PathKey = Annotated[str, Path(pattern=_KEY_PATTERN, max_length=100)]
 Name = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
-    AfterValidator(_reject_nul),
+    AfterValidator(reject_nul),
 ]
-Description = Annotated[str, StringConstraints(max_length=2000), AfterValidator(_reject_nul)]
+Description = Annotated[str, StringConstraints(max_length=2000), AfterValidator(reject_nul)]
 
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]

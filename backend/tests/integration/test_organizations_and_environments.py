@@ -86,13 +86,15 @@ def test_new_environment_starts_at_version_one_with_existing_flags_disabled(
     assert configuration["version"] == 1
     assert configuration["change_type"] == "environment_created"
     assert configuration["snapshot"] == {
-        "schema_version": 1,
+        "schema_version": 2,
         "flags": {
             "active": {
                 "value_type": "boolean",
                 "enabled": False,
                 "value": True,
                 "default_value": False,
+                "rollout_percentage": 100,
+                "rules": [],
             }
         },
     }

@@ -50,6 +50,7 @@ Autogenerate misses triggers and `CHECK` constraints on existing tables. Never e
 | Unit | `tests/unit/` | No network, database or developer `.env` |
 | Integration | `tests/integration/` | Marked `integration` automatically; uses real services, not mocks |
 
+- Evaluation behaviour is tested with the shared files in `spec/`. Change the specification, those files and every implementation together.
 - Integration tests use the `tenant` fixture, which gives each test its own organization.
 - Name tests after behaviour: `test_missing_database_url_is_rejected`.
 - Cover failure cases as well as success.

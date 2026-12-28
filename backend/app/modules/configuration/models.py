@@ -10,6 +10,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -59,7 +60,7 @@ class FeatureFlag(IdMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str] = mapped_column(Text)
     value_type: Mapped[ValueType] = mapped_column(text_enum(ValueType, "value_type"))
-    # Served while the flag is disabled.
+    # Served while the flag is disabled, and to users who do not receive it.
     default_value: Mapped[Any] = mapped_column(JSONB)
     archived_at: Mapped[datetime | None]
 
@@ -79,14 +80,19 @@ class FlagEnvironmentState(TimestampMixin, Base):
             ["organization_id", "flag_id"],
             ["feature_flags.organization_id", "feature_flags.id"],
         ),
+        CheckConstraint("rollout_percentage BETWEEN 0 AND 100", name="rollout_percentage_range"),
     )
 
     environment_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     flag_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     organization_id: Mapped[uuid.UUID]
     enabled: Mapped[bool]
-    # Served while the flag is enabled.
+    # Served to users who receive the flag.
     value: Mapped[Any] = mapped_column(JSONB)
+    # Applies to users who match no rule.
+    rollout_percentage: Mapped[int] = mapped_column(server_default=text("100"))
+    # Validated by app.modules.rollout.rules.
+    rules: Mapped[list[Any]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
 
     flag: Mapped[FeatureFlag] = relationship(viewonly=True)
 

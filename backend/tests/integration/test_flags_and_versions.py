@@ -46,6 +46,8 @@ def test_typed_flag_carries_a_value_per_environment(tenant: Tenant) -> None:
         "enabled": True,
         "value": 60,
         "default_value": 30,
+        "rollout_percentage": 100,
+        "rules": [],
     }
     page = tenant.get("/environments/production/flags")
     assert [(item["flag_key"], item["value"]) for item in page["items"]] == [

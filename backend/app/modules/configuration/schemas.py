@@ -6,6 +6,7 @@ from pydantic import Field, JsonValue
 
 from app.core.schemas import Description, Key, Name, PatchModel, RequestModel, ResponseModel
 from app.modules.configuration.models import ChangeType, ValueType
+from app.modules.rollout.rules import Percentage, Rule, Rules
 
 
 class EnvironmentCreate(RequestModel):
@@ -33,7 +34,7 @@ class FlagCreate(RequestModel):
     value_type: ValueType = ValueType.BOOLEAN
     default_value: JsonValue = Field(
         default=None,
-        description="Served while the flag is disabled. Required unless the flag is boolean.",
+        description="Served to users who do not receive the flag. Optional for boolean flags.",
     )
 
 
@@ -58,7 +59,13 @@ class FlagRead(ResponseModel):
 
 class FlagStateUpdate(PatchModel):
     enabled: bool | None = Field(default=None, strict=True)
-    value: JsonValue = Field(default=None, description="Served while the flag is enabled.")
+    value: JsonValue = Field(default=None, description="Served to users who receive the flag.")
+    rollout_percentage: Percentage | None = Field(
+        default=None, description="Share of users who receive the flag if no rule matches."
+    )
+    rules: Rules | None = Field(
+        default=None, description="Checked in order; the first matching rule decides."
+    )
 
 
 class FlagStateRead(ResponseModel):
@@ -67,6 +74,8 @@ class FlagStateRead(ResponseModel):
     enabled: bool
     value: JsonValue
     default_value: JsonValue
+    rollout_percentage: int
+    rules: list[Rule]
     updated_at: datetime
 
 

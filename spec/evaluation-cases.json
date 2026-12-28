@@ -1,0 +1,1543 @@
+{
+  "description": "Shared by every implementation of docs/architecture/evaluation.md.",
+  "snapshot": {
+    "schema_version": 2,
+    "flags": {
+      "on": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 100,
+        "rules": []
+      },
+      "off": {
+        "value_type": "boolean",
+        "enabled": false,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 100,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "user_id",
+              "operator": "equals",
+              "value": "vip"
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "zero": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": []
+      },
+      "half": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 50,
+        "rules": []
+      },
+      "timeout": {
+        "value_type": "number",
+        "enabled": true,
+        "value": 60,
+        "default_value": 30,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "plan",
+              "operator": "equals",
+              "value": "pro"
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "ordered": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "user_id",
+              "operator": "in",
+              "value": [
+                "blocked"
+              ]
+            },
+            "rollout_percentage": 0
+          },
+          {
+            "key": "rule-2",
+            "condition": {
+              "attribute": "country",
+              "operator": "equals",
+              "value": "IN"
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "partial-rule": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 100,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "country",
+              "operator": "equals",
+              "value": "IN"
+            },
+            "rollout_percentage": 40
+          }
+        ]
+      },
+      "and-or": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "all": [
+                {
+                  "attribute": "country",
+                  "operator": "equals",
+                  "value": "IN"
+                },
+                {
+                  "any": [
+                    {
+                      "attribute": "plan",
+                      "operator": "equals",
+                      "value": "pro"
+                    },
+                    {
+                      "attribute": "age",
+                      "operator": "greater_than_or_equal",
+                      "value": 18
+                    }
+                  ]
+                }
+              ]
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "op-equals": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "x",
+              "operator": "equals",
+              "value": "IN"
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "op-not-equals": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "x",
+              "operator": "not_equals",
+              "value": "IN"
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "op-in": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "x",
+              "operator": "in",
+              "value": [
+                "IN",
+                "US"
+              ]
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "op-not-in": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "x",
+              "operator": "not_in",
+              "value": [
+                "IN",
+                "US"
+              ]
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "op-contains": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "x",
+              "operator": "contains",
+              "value": "beta"
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "op-greater-than": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "x",
+              "operator": "greater_than",
+              "value": 18
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "op-greater-than-or-equal": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "x",
+              "operator": "greater_than_or_equal",
+              "value": 18
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "op-less-than": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "x",
+              "operator": "less_than",
+              "value": 18
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "op-less-than-or-equal": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "x",
+              "operator": "less_than_or_equal",
+              "value": 18
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "equals-one": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "x",
+              "operator": "equals",
+              "value": 1
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "equals-true": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "x",
+              "operator": "equals",
+              "value": true
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "equals-tenth": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "x",
+              "operator": "equals",
+              "value": 0.1
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      },
+      "not-equals-user": {
+        "value_type": "boolean",
+        "enabled": true,
+        "value": true,
+        "default_value": false,
+        "rollout_percentage": 0,
+        "rules": [
+          {
+            "key": "rule-1",
+            "condition": {
+              "attribute": "user_id",
+              "operator": "not_equals",
+              "value": "a"
+            },
+            "rollout_percentage": 100
+          }
+        ]
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "unknown flag",
+      "flag_key": "missing",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": null,
+        "reason": "FLAG_NOT_FOUND",
+        "bucket": null,
+        "rollout_percentage": null,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "disabled flag ignores a matching rule",
+      "flag_key": "off",
+      "user_id": "vip",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "FLAG_DISABLED",
+        "bucket": null,
+        "rollout_percentage": null,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "100 percent includes a user",
+      "flag_key": "on",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 9,
+        "rollout_percentage": 100,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "100 percent needs no user",
+      "flag_key": "on",
+      "user_id": null,
+      "attributes": {},
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": null,
+        "rollout_percentage": 100,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "0 percent excludes a user",
+      "flag_key": "zero",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 46,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "0 percent needs no user",
+      "flag_key": "zero",
+      "user_id": null,
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": null,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "bucket just below the percentage is included",
+      "flag_key": "half",
+      "user_id": "user_97",
+      "attributes": {},
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 49,
+        "rollout_percentage": 50,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "bucket equal to the percentage is excluded",
+      "flag_key": "half",
+      "user_id": "user_32",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 50,
+        "rollout_percentage": 50,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "partial rollout without a user",
+      "flag_key": "half",
+      "user_id": null,
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "USER_ID_REQUIRED",
+        "bucket": null,
+        "rollout_percentage": 50,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "empty user ID counts as no user",
+      "flag_key": "half",
+      "user_id": "",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "USER_ID_REQUIRED",
+        "bucket": null,
+        "rollout_percentage": 50,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "typed flag, matching rule",
+      "flag_key": "timeout",
+      "user_id": "u",
+      "attributes": {
+        "plan": "pro"
+      },
+      "expected": {
+        "enabled": true,
+        "value": 60,
+        "reason": "TARGETING_RULE",
+        "bucket": 58,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "typed flag, no matching rule",
+      "flag_key": "timeout",
+      "user_id": "u",
+      "attributes": {
+        "plan": "free"
+      },
+      "expected": {
+        "enabled": false,
+        "value": 30,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 58,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "first matching rule decides",
+      "flag_key": "ordered",
+      "user_id": "blocked",
+      "attributes": {
+        "country": "IN"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "TARGETING_RULE",
+        "bucket": 84,
+        "rollout_percentage": 0,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "second rule",
+      "flag_key": "ordered",
+      "user_id": "u",
+      "attributes": {
+        "country": "IN"
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 52,
+        "rollout_percentage": 100,
+        "rule_key": "rule-2"
+      }
+    },
+    {
+      "name": "rule percentage includes",
+      "flag_key": "partial-rule",
+      "user_id": "user_51",
+      "attributes": {
+        "country": "IN"
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 39,
+        "rollout_percentage": 40,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "rule percentage excludes, without falling back to the flag percentage",
+      "flag_key": "partial-rule",
+      "user_id": "user_90",
+      "attributes": {
+        "country": "IN"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "TARGETING_RULE",
+        "bucket": 40,
+        "rollout_percentage": 40,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "rule percentage without a user",
+      "flag_key": "partial-rule",
+      "user_id": null,
+      "attributes": {
+        "country": "IN"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "USER_ID_REQUIRED",
+        "bucket": null,
+        "rollout_percentage": 40,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "country IN and (plan pro or age 18+): {\"country\": \"IN\", \"plan\": \"pro\"}",
+      "flag_key": "and-or",
+      "user_id": "u",
+      "attributes": {
+        "country": "IN",
+        "plan": "pro"
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 78,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "country IN and (plan pro or age 18+): {\"country\": \"IN\", \"age\": 18}",
+      "flag_key": "and-or",
+      "user_id": "u",
+      "attributes": {
+        "country": "IN",
+        "age": 18
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 78,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "country IN and (plan pro or age 18+): {\"country\": \"IN\", \"age\": 17, \"plan\": \"free\"}",
+      "flag_key": "and-or",
+      "user_id": "u",
+      "attributes": {
+        "country": "IN",
+        "age": 17,
+        "plan": "free"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 78,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "country IN and (plan pro or age 18+): {\"country\": \"US\", \"plan\": \"pro\"}",
+      "flag_key": "and-or",
+      "user_id": "u",
+      "attributes": {
+        "country": "US",
+        "plan": "pro"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 78,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "country IN and (plan pro or age 18+): {\"plan\": \"pro\"}",
+      "flag_key": "and-or",
+      "user_id": "u",
+      "attributes": {
+        "plan": "pro"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 78,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-equals: \"IN\"",
+      "flag_key": "op-equals",
+      "user_id": "u",
+      "attributes": {
+        "x": "IN"
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 49,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "op-equals: \"in\"",
+      "flag_key": "op-equals",
+      "user_id": "u",
+      "attributes": {
+        "x": "in"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 49,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-equals: \"IN \"",
+      "flag_key": "op-equals",
+      "user_id": "u",
+      "attributes": {
+        "x": "IN "
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 49,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-equals: 1",
+      "flag_key": "op-equals",
+      "user_id": "u",
+      "attributes": {
+        "x": 1
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 49,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-equals: [\"IN\"]",
+      "flag_key": "op-equals",
+      "user_id": "u",
+      "attributes": {
+        "x": [
+          "IN"
+        ]
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 49,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-equals: missing attribute",
+      "flag_key": "op-equals",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 49,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-not-equals: \"US\"",
+      "flag_key": "op-not-equals",
+      "user_id": "u",
+      "attributes": {
+        "x": "US"
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 49,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "op-not-equals: \"IN\"",
+      "flag_key": "op-not-equals",
+      "user_id": "u",
+      "attributes": {
+        "x": "IN"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 49,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-not-equals: 1",
+      "flag_key": "op-not-equals",
+      "user_id": "u",
+      "attributes": {
+        "x": 1
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 49,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "op-not-equals: [\"IN\"]",
+      "flag_key": "op-not-equals",
+      "user_id": "u",
+      "attributes": {
+        "x": [
+          "IN"
+        ]
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 49,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "op-not-equals: missing attribute",
+      "flag_key": "op-not-equals",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 49,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-in: \"US\"",
+      "flag_key": "op-in",
+      "user_id": "u",
+      "attributes": {
+        "x": "US"
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 39,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "op-in: \"FR\"",
+      "flag_key": "op-in",
+      "user_id": "u",
+      "attributes": {
+        "x": "FR"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 39,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-in: missing attribute",
+      "flag_key": "op-in",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 39,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-not-in: \"FR\"",
+      "flag_key": "op-not-in",
+      "user_id": "u",
+      "attributes": {
+        "x": "FR"
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 96,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "op-not-in: \"US\"",
+      "flag_key": "op-not-in",
+      "user_id": "u",
+      "attributes": {
+        "x": "US"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 96,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-not-in: missing attribute",
+      "flag_key": "op-not-in",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 96,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-contains: [\"alpha\", \"beta\"]",
+      "flag_key": "op-contains",
+      "user_id": "u",
+      "attributes": {
+        "x": [
+          "alpha",
+          "beta"
+        ]
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 33,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "op-contains: [\"alpha\"]",
+      "flag_key": "op-contains",
+      "user_id": "u",
+      "attributes": {
+        "x": [
+          "alpha"
+        ]
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 33,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-contains: []",
+      "flag_key": "op-contains",
+      "user_id": "u",
+      "attributes": {
+        "x": []
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 33,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-contains: \"beta\"",
+      "flag_key": "op-contains",
+      "user_id": "u",
+      "attributes": {
+        "x": "beta"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 33,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-contains: missing attribute",
+      "flag_key": "op-contains",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 33,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-greater-than: 18.5",
+      "flag_key": "op-greater-than",
+      "user_id": "u",
+      "attributes": {
+        "x": 18.5
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 63,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "op-greater-than: 18",
+      "flag_key": "op-greater-than",
+      "user_id": "u",
+      "attributes": {
+        "x": 18
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 63,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-greater-than: \"19\"",
+      "flag_key": "op-greater-than",
+      "user_id": "u",
+      "attributes": {
+        "x": "19"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 63,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-greater-than: true",
+      "flag_key": "op-greater-than",
+      "user_id": "u",
+      "attributes": {
+        "x": true
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 63,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-greater-than: missing attribute",
+      "flag_key": "op-greater-than",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 63,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-greater-than-or-equal: 18",
+      "flag_key": "op-greater-than-or-equal",
+      "user_id": "u",
+      "attributes": {
+        "x": 18
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 34,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "op-greater-than-or-equal: 17.9",
+      "flag_key": "op-greater-than-or-equal",
+      "user_id": "u",
+      "attributes": {
+        "x": 17.9
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 34,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-greater-than-or-equal: missing attribute",
+      "flag_key": "op-greater-than-or-equal",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 34,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-less-than: 17",
+      "flag_key": "op-less-than",
+      "user_id": "u",
+      "attributes": {
+        "x": 17
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 78,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "op-less-than: 18",
+      "flag_key": "op-less-than",
+      "user_id": "u",
+      "attributes": {
+        "x": 18
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 78,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-less-than: true",
+      "flag_key": "op-less-than",
+      "user_id": "u",
+      "attributes": {
+        "x": true
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 78,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-less-than: missing attribute",
+      "flag_key": "op-less-than",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 78,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-less-than-or-equal: 18.0",
+      "flag_key": "op-less-than-or-equal",
+      "user_id": "u",
+      "attributes": {
+        "x": 18.0
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 44,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "op-less-than-or-equal: 19",
+      "flag_key": "op-less-than-or-equal",
+      "user_id": "u",
+      "attributes": {
+        "x": 19
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 44,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "op-less-than-or-equal: missing attribute",
+      "flag_key": "op-less-than-or-equal",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 44,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "equals-one: 1",
+      "flag_key": "equals-one",
+      "user_id": "u",
+      "attributes": {
+        "x": 1
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 45,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "equals-one: 1.0",
+      "flag_key": "equals-one",
+      "user_id": "u",
+      "attributes": {
+        "x": 1.0
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 45,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "equals-one: true",
+      "flag_key": "equals-one",
+      "user_id": "u",
+      "attributes": {
+        "x": true
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 45,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "equals-one: \"1\"",
+      "flag_key": "equals-one",
+      "user_id": "u",
+      "attributes": {
+        "x": "1"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 45,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "equals-one: missing attribute",
+      "flag_key": "equals-one",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 45,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "equals-true: true",
+      "flag_key": "equals-true",
+      "user_id": "u",
+      "attributes": {
+        "x": true
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 78,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "equals-true: 1",
+      "flag_key": "equals-true",
+      "user_id": "u",
+      "attributes": {
+        "x": 1
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 78,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "equals-true: \"true\"",
+      "flag_key": "equals-true",
+      "user_id": "u",
+      "attributes": {
+        "x": "true"
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 78,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "equals-true: false",
+      "flag_key": "equals-true",
+      "user_id": "u",
+      "attributes": {
+        "x": false
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 78,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "equals-true: missing attribute",
+      "flag_key": "equals-true",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 78,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "equals-tenth: 0.1",
+      "flag_key": "equals-tenth",
+      "user_id": "u",
+      "attributes": {
+        "x": 0.1
+      },
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 16,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "equals-tenth: 0.10000001",
+      "flag_key": "equals-tenth",
+      "user_id": "u",
+      "attributes": {
+        "x": 0.10000001
+      },
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 16,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "equals-tenth: missing attribute",
+      "flag_key": "equals-tenth",
+      "user_id": "u",
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": 16,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    },
+    {
+      "name": "user_id not_equals: other user",
+      "flag_key": "not-equals-user",
+      "user_id": "b",
+      "attributes": {},
+      "expected": {
+        "enabled": true,
+        "value": true,
+        "reason": "TARGETING_RULE",
+        "bucket": 87,
+        "rollout_percentage": 100,
+        "rule_key": "rule-1"
+      }
+    },
+    {
+      "name": "user_id not_equals: no user",
+      "flag_key": "not-equals-user",
+      "user_id": null,
+      "attributes": {},
+      "expected": {
+        "enabled": false,
+        "value": false,
+        "reason": "PERCENTAGE_ROLLOUT",
+        "bucket": null,
+        "rollout_percentage": 0,
+        "rule_key": null
+      }
+    }
+  ]
+}

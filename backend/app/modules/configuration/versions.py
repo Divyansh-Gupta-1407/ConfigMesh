@@ -18,7 +18,8 @@ from app.modules.configuration.models import (
 from app.modules.configuration.values import canonical_json
 
 # Lets SDKs detect a snapshot layout they do not understand.
-SNAPSHOT_SCHEMA_VERSION = 1
+# Version 2 added rollout_percentage and rules.
+SNAPSHOT_SCHEMA_VERSION = 2
 
 
 def publish_version(
@@ -58,6 +59,8 @@ def _build_snapshot(session: Session, environment_id: uuid.UUID) -> dict[str, An
             FeatureFlag.default_value,
             FlagEnvironmentState.enabled,
             FlagEnvironmentState.value,
+            FlagEnvironmentState.rollout_percentage,
+            FlagEnvironmentState.rules,
         )
         .join(FlagEnvironmentState.flag)
         .where(
@@ -73,6 +76,8 @@ def _build_snapshot(session: Session, environment_id: uuid.UUID) -> dict[str, An
                 "enabled": row.enabled,
                 "value": row.value,
                 "default_value": row.default_value,
+                "rollout_percentage": row.rollout_percentage,
+                "rules": row.rules,
             }
             for row in rows
         },

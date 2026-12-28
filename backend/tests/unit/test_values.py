@@ -4,10 +4,10 @@ from typing import Any
 import pytest
 
 from app.core.errors import InvalidValueError
+from app.core.schemas import MAX_NUMBER
 from app.modules.configuration.models import ValueType
 from app.modules.configuration.values import (
     MAX_DEPTH,
-    MAX_NUMBER,
     MAX_VALUE_BYTES,
     canonical_json,
     validate_default_value,

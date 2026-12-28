@@ -7,6 +7,7 @@ organization, read, change, then publish a version for each affected environment
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
@@ -160,10 +161,7 @@ def update_flag(
         flag.description = data.description
     if data.default_value is not None:
         validate_default_value(flag.value_type, data.default_value)
-        if canonical_json(flag.default_value) != canonical_json(data.default_value):
-            flag.default_value = data.default_value
-            # SQLAlchemy compares with ==, which would miss a change from 1 to true.
-            flag_modified(flag, "default_value")
+        _set_json(flag, "default_value", data.default_value)
     session.flush()
 
     # Creates no version when only the name or description changed.
@@ -226,14 +224,26 @@ def update_flag_state(
         state.enabled = data.enabled
     if data.value is not None:
         validate_enabled_value(state.flag.value_type, data.value)
-        if canonical_json(state.value) != canonical_json(data.value):
-            state.value = data.value
-            flag_modified(state, "value")  # See update_flag.
+        _set_json(state, "value", data.value)
+    if data.rollout_percentage is not None:
+        state.rollout_percentage = data.rollout_percentage
+    if data.rules is not None:
+        _set_json(state, "rules", [rule.model_dump(mode="json") for rule in data.rules])
     publish_version(session, state.environment_id, ChangeType.FLAG_UPDATED, flag_key)
     return state
 
 
 # Helpers
+
+
+def _set_json(target: FeatureFlag | FlagEnvironmentState, field: str, value: Any) -> None:
+    """Assign a JSON column if its content differs.
+
+    SQLAlchemy compares with ==, which would miss a change from 1 to true.
+    """
+    if canonical_json(getattr(target, field)) != canonical_json(value):
+        setattr(target, field, value)
+        flag_modified(target, field)
 
 
 def _get_active_flag(session: Session, organization_id: uuid.UUID, key: str) -> FeatureFlag:
@@ -258,4 +268,6 @@ def _initial_state(flag: FeatureFlag, environment: Environment) -> FlagEnvironme
         organization_id=flag.organization_id,
         enabled=False,
         value=True if is_boolean else flag.default_value,
+        rollout_percentage=100,
+        rules=[],
     )

@@ -12,6 +12,7 @@ from app.core.database import create_database_engine
 from app.core.errors import register_error_handlers
 from app.modules.configuration.router import router as configuration_router
 from app.modules.identity.router import router as identity_router
+from app.modules.rollout.router import router as rollout_router
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -33,6 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api = APIRouter(prefix="/api/v1")
     api.include_router(identity_router)
     api.include_router(configuration_router)
+    api.include_router(rollout_router)
     app.include_router(api)
 
     @app.get("/health", tags=["health"])

@@ -5,16 +5,15 @@ Last updated: 2026-12-28
 | | |
 |---|---|
 | Current phase | None in progress |
-| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md) |
-| Next phase | Phase 2, **not yet authorized** |
+| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md) |
+| Next phase | Phase 3, **not yet authorized** |
 
 ## Implementation status
 
-The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. The tables for users, memberships, API keys, audit logs and outbox events exist but are unused. There is no evaluation, SDK, distribution, authentication, dashboard or deployment configuration.
+The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The tables for users, memberships, API keys, audit logs and outbox events exist but are unused. There is no SDK, distribution, authentication, dashboard or deployment configuration.
 
 ## Pending phases
 
-2. Feature evaluation and rollout engine
 3. C++ SDK and demo microservices
 4. Configuration distribution
 5. Reliability, consistency and recovery
@@ -39,6 +38,8 @@ The backend API manages organizations, environments and typed feature flags, and
 | D4: flags are archived and their keys never reused | Preserves history |
 | D5: the API is for localhost only until Phase 6 | There is no authentication yet |
 | Configuration changes lock their organization's row | Prevents duplicate version numbers and missed changes |
+| Buckets use MurmurHash3 of `flag_key:user_id`, modulo 100 | Standard, stable and short enough to write identically in C++ |
+| The first matching rule decides, using its own percentage | Predictable, and covers group rollouts and blocking |
 | Synchronous database access | Simpler, and sufficient for a management API |
 
 ## Outstanding issues
@@ -47,7 +48,7 @@ The backend API manages organizations, environments and typed feature flags, and
 
 | ID | Phase | Issue |
 |---|---|---|
-| D6 | 3 | The sample `is_enabled("flag")` call takes no user, but rollouts and targeting need one |
+| D6 | 3 | The sample `is_enabled("flag")` call takes no user. The engine accepts an optional user ID and attributes, so the SDK should offer both forms |
 | D7 | 3 | The SDK sends an API key from Phase 3, but keys are implemented in Phase 6 |
 | D8 | 5 | It is not stated whether last-known-good configuration must survive an application restart, which needs a disk copy |
 | D10 | 4 | The sample event names one `flag_key`, but versions now belong to an environment; the version number should decide what to synchronize |
@@ -55,7 +56,7 @@ The backend API manages organizations, environments and typed feature flags, and
 
 ### Documentation
 
-- FR-08 says "consistent hashing", which is a different technique (distributing keys between servers). The requirement describes *deterministic* hashing.
+- FR-08 says "consistent hashing", which is a different technique (distributing keys between servers). The requirement describes *deterministic* hashing, which is what was built.
 - The system design calls the same component both "Rollout Module" and "Rollout Engine".
 
 ## Known limitations
@@ -63,6 +64,8 @@ The backend API manages organizations, environments and typed feature flags, and
 - The API has no authentication.
 - User management (FR-02) is not assigned to any phase task. Phase 6 is the natural place.
 - Simultaneous edits to the same flag are both recorded, but the later one wins without a warning until Phase 5.
+- The `/evaluate` endpoint reads the database on every call and is meant for testing only.
+- Rollout percentages are whole numbers.
 - Archived flags cannot be restored, and organizations and environments cannot be deleted.
 - Each version stores a complete snapshot, and old versions are never removed, so storage grows with every change.
 - `libcurl` headers (Phase 3) and Node.js (Phase 7) are not installed. `nlohmann/json` and a C++ test framework are also needed for Phase 3.
@@ -70,4 +73,4 @@ The backend API manages organizations, environments and typed feature flags, and
 
 ## Tests performed
 
-97 tests pass: 36 unit and 61 integration tests against PostgreSQL 17. See the [Phase 1 report](phase-reports/phase-01-report.md#11-tests-performed).
+245 tests pass: 166 unit and 79 integration tests against PostgreSQL 17. See the [Phase 2 report](phase-reports/phase-02-report.md#11-tests-performed).

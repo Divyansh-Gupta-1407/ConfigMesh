@@ -1,0 +1,119 @@
+{
+  "description": "MurmurHash3_x86_32, seed 0, of the UTF-8 text flag_key:user_id. Expected values come from the mmh3 library.",
+  "vectors": [
+    {
+      "flag_key": "new_payment_gateway",
+      "user_id": "user_123",
+      "hash": 3920850530,
+      "bucket": 30
+    },
+    {
+      "flag_key": "new_payment_gateway",
+      "user_id": "user_124",
+      "hash": 3973744103,
+      "bucket": 3
+    },
+    {
+      "flag_key": "dark-mode",
+      "user_id": "user_123",
+      "hash": 2022193344,
+      "bucket": 44
+    },
+    {
+      "flag_key": "a",
+      "user_id": "1",
+      "hash": 3531034293,
+      "bucket": 93
+    },
+    {
+      "flag_key": "a",
+      "user_id": "12",
+      "hash": 41734928,
+      "bucket": 28
+    },
+    {
+      "flag_key": "a",
+      "user_id": "123",
+      "hash": 3387499018,
+      "bucket": 18
+    },
+    {
+      "flag_key": "a",
+      "user_id": "1234",
+      "hash": 2698396120,
+      "bucket": 20
+    },
+    {
+      "flag_key": "a",
+      "user_id": "12345",
+      "hash": 4032249543,
+      "bucket": 43
+    },
+    {
+      "flag_key": "a",
+      "user_id": "user 1",
+      "hash": 3090243442,
+      "bucket": 42
+    },
+    {
+      "flag_key": "a",
+      "user_id": "User 1",
+      "hash": 3306240435,
+      "bucket": 35
+    },
+    {
+      "flag_key": "a",
+      "user_id": " user 1",
+      "hash": 1836848611,
+      "bucket": 11
+    },
+    {
+      "flag_key": "a",
+      "user_id": "a:b",
+      "hash": 3379734078,
+      "bucket": 78
+    },
+    {
+      "flag_key": "flag",
+      "user_id": "नमस्ते",
+      "hash": 464104115,
+      "bucket": 15
+    },
+    {
+      "flag_key": "flag",
+      "user_id": "🚀",
+      "hash": 3243084964,
+      "bucket": 64
+    },
+    {
+      "flag_key": "flag",
+      "user_id": "é",
+      "hash": 2515333631,
+      "bucket": 31
+    },
+    {
+      "flag_key": "flag",
+      "user_id": "é",
+      "hash": 2414811640,
+      "bucket": 40
+    },
+    {
+      "flag_key": "flag",
+      "user_id": "550e8400-e29b-41d4-a716-446655440000",
+      "hash": 3796488212,
+      "bucket": 12
+    },
+    {
+      "flag_key": "flag",
+      "user_id": "person@example.com",
+      "hash": 12810027,
+      "bucket": 27
+    },
+    {
+      "flag_key": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "user_id": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+      "hash": 2182840395,
+      "bucket": 95
+    }
+  ]
+}

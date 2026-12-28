@@ -18,6 +18,7 @@ Paths start with `/api/v1/organizations`. `{org}` is an organization's UUID; `{e
 | `GET`, `PATCH`, `DELETE /{org}/flags/{flag}` | Read, update or archive a flag |
 | `GET /{org}/environments/{env}/flags` | List flag states in an environment |
 | `GET`, `PATCH /{org}/environments/{env}/flags/{flag}` | Read or change one flag's state |
+| `POST /{org}/environments/{env}/evaluate` | Evaluate a flag for a user and explain the result |
 | `GET /{org}/environments/{env}/configuration` | Latest version with its snapshot |
 | `GET /{org}/environments/{env}/versions` | Version history, newest first, without snapshots |
 | `GET /{org}/environments/{env}/versions/{number}` | One version with its snapshot |
@@ -42,13 +43,50 @@ PATCH /api/v1/organizations/{org}/environments/production/flags/payment-timeout
 {"enabled": true, "value": 60}
 ```
 
-`value_type` defaults to `boolean`. `default_value` is required for every other type. A new flag is disabled in every environment.
+`value_type` defaults to `boolean`. `default_value` is required for every other type. A new flag is disabled in every environment, with a rollout of 100% and no rules, so enabling it reaches everyone.
+
+To start small, set the percentage when enabling the flag. `rules` replaces the complete list:
+
+```json
+PATCH /api/v1/organizations/{org}/environments/production/flags/new_payment_gateway
+{
+  "enabled": true,
+  "rollout_percentage": 5,
+  "rules": [
+    {
+      "key": "beta-testers",
+      "condition": {"attribute": "groups", "operator": "contains", "value": "beta"},
+      "rollout_percentage": 100
+    }
+  ]
+}
+```
 
 Values are limited to what PostgreSQL, Python, C++ and JavaScript all represent identically:
 
 - At most 32 KiB, and 20 levels of nesting.
 - Numbers within ±(2^53 − 1); no `NaN` or infinity.
 - No NUL characters or incomplete Unicode characters.
+
+## Evaluation
+
+```json
+POST /api/v1/organizations/{org}/environments/production/evaluate
+{"flag_key": "new_payment_gateway", "user_id": "user_123", "attributes": {"country": "IN"}}
+
+{
+  "flag_key": "new_payment_gateway",
+  "enabled": false,
+  "value": false,
+  "reason": "PERCENTAGE_ROLLOUT",
+  "bucket": 30,
+  "rollout_percentage": 5,
+  "rule_key": null,
+  "config_version": 3
+}
+```
+
+This endpoint is for testing and troubleshooting. It reads the database on every call, so applications should not use it for normal traffic; the SDK evaluates locally. An unknown flag returns 200 with the reason `FLAG_NOT_FOUND`, as the SDK will. See [Feature Evaluation](evaluation.md) for the rules and reasons.
 
 ## Errors
 

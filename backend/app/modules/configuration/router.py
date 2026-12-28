@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Path
 
 from app.core.database import SessionDep
-from app.core.schemas import Limit, Offset, Page
+from app.core.schemas import Limit, Offset, Page, PathKey
 from app.modules.configuration import service, versions
 from app.modules.configuration.models import (
     ConfigurationVersion,
@@ -25,7 +25,6 @@ from app.modules.configuration.schemas import (
     VersionSummary,
 )
 
-PathKey = Annotated[str, Path(pattern=r"^[a-z][a-z0-9_-]*$", max_length=100)]
 VersionNumber = Annotated[int, Path(ge=1, le=2**31 - 1)]
 
 ENVIRONMENT = "/environments/{environment_key}"
@@ -133,7 +132,7 @@ def update_flag_state(
     data: FlagStateUpdate,
     session: SessionDep,
 ) -> FlagStateRead:
-    """Turn a flag on or off, or change its value, in one environment."""
+    """Change how a flag behaves in one environment. `rules` replaces the whole list."""
     return _read_state(
         service.update_flag_state(session, organization_id, environment_key, flag_key, data)
     )
@@ -186,5 +185,7 @@ def _read_state(state: FlagEnvironmentState) -> FlagStateRead:
         enabled=state.enabled,
         value=state.value,
         default_value=state.flag.default_value,
+        rollout_percentage=state.rollout_percentage,
+        rules=state.rules,
         updated_at=state.updated_at,
     )

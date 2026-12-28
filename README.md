@@ -2,7 +2,7 @@
 
 ConfigMesh is a distributed feature flag and dynamic configuration management platform. Teams manage flags centrally, and applications evaluate them locally through a C++17 SDK instead of making a network request for every check.
 
-> **Status:** Phase 1 is complete. The backend manages organizations, environments, feature flags and configuration versions. Rollouts, the SDK, authentication and the dashboard are not built yet. See [Project status](docs/PROJECT_STATUS.md).
+> **Status:** Phase 2 is complete. The backend manages organizations, environments, feature flags and configuration versions, and evaluates percentage rollouts and targeting rules. The SDK, authentication and the dashboard are not built yet. See [Project status](docs/PROJECT_STATUS.md).
 
 ## Repository layout
 
@@ -13,6 +13,7 @@ ConfigMesh is a distributed feature flag and dynamic configuration management pl
 | `backend/app/modules/` | The five backend modules |
 | `backend/migrations/` | Database migrations |
 | `backend/tests/` | Unit and integration tests |
+| `spec/` | Evaluation test data shared by all implementations |
 | `docs/` | Requirements, architecture, conventions and phase reports |
 
 ## Backend setup
@@ -70,6 +71,6 @@ pytest -m "not integration"    # without a database
 
 - [Project brief](docs/project-brief.md)
 - [Functional](docs/requirements/functional-requirements.md) and [non-functional](docs/requirements/non-functional-requirements.md) requirements
-- [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md) and [API design](docs/architecture/api-design.md)
+- [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md) and [feature evaluation](docs/architecture/evaluation.md)
 - [Development conventions](docs/development/conventions.md)
 - [Phase reports](docs/phase-reports/)

@@ -8,12 +8,11 @@ import json
 from typing import Any
 
 from app.core.errors import InvalidValueError
+from app.core.schemas import MAX_NUMBER
 from app.modules.configuration.models import ValueType
 
 MAX_VALUE_BYTES = 32 * 1024
 MAX_DEPTH = 20
-# Beyond this, JavaScript numbers and C++ doubles can no longer hold every integer.
-MAX_NUMBER = 2**53 - 1
 
 
 def canonical_json(value: Any) -> str:

@@ -62,7 +62,7 @@ Responsible for feature flag creation, modification, deletion, configuration val
 
 Responsible for Boolean evaluation, deterministic percentage-based rollouts, user targeting and attribute-based evaluation rules.
 
-The evaluation algorithm must be consistent across backend and C++ SDK implementations.
+The evaluation algorithm must be consistent across backend and C++ SDK implementations. It is defined in [Feature Evaluation](evaluation.md).
 
 ### 3.4 Distribution Module
 
