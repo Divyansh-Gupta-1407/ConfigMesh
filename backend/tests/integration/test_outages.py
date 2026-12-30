@@ -11,7 +11,14 @@ from alembic import command
 from sqlalchemy import create_engine, make_url, text
 
 from app.core.config import Settings
-from tests.integration.conftest import Tenant, alembic_config, create_tenant, recreate_database
+from tests.integration.conftest import (
+    Tenant,
+    administrator_headers,
+    alembic_config,
+    bearer,
+    create_tenant,
+    recreate_database,
+)
 from tests.integration.servers import Proxy, listening, running
 
 STATE = "/environments/production/flags/flag"
@@ -56,7 +63,11 @@ def system(direct: Settings) -> Iterator[System]:
             ),
         }
     )
-    with running(settings) as url, httpx2.Client(base_url=url, timeout=20) as client:
+    headers = administrator_headers(direct)
+    with (
+        running(settings) as url,
+        httpx2.Client(base_url=url, timeout=20, headers=headers) as client,
+    ):
         tenant = create_tenant(client)
         tenant.add_environment("production")
         tenant.add_flag("flag")
@@ -72,7 +83,8 @@ def test_postgres_outage(system: System) -> None:
         for _ in range(3):
             tenant.patch(STATE, change, 503)
             tenant.get("/environments/production/configuration", 503)
-            tenant.get("/environments/production/events", 503)
+            sdk = tenant.sdk_headers()
+            assert tenant.client.get("/api/v1/sdk/events", headers=sdk).status_code == 503
         assert tenant.client.get("/health").status_code == 200
         while not stream.heartbeats.empty():
             stream.heartbeats.get()
@@ -131,7 +143,7 @@ def test_unresponsive_postgres_does_not_block_requests_forever(direct: Settings)
         )
         with running(settings) as url:
             start = time.monotonic()
-            response = httpx2.get(f"{url}/api/v1/organizations", timeout=30)
+            response = httpx2.get(f"{url}/api/v1/organizations", headers=bearer("any"), timeout=30)
             assert response.status_code == 503
             assert time.monotonic() - start < 10
 

@@ -62,12 +62,4 @@ std::optional<std::string> download_configuration(const ConfigurationRequest& re
   return body;
 }
 
-std::string escape_url_part(const std::string& text) {
-  initialize_curl();
-  // The handle argument has been unused since libcurl 7.82.
-  const CurlText escaped(curl_easy_escape(nullptr, text.c_str(), static_cast<int>(text.size())));
-  if (!escaped) throw Error("out of memory");
-  return escaped.get();
-}
-
 }  // namespace configmesh::detail

@@ -10,6 +10,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -51,6 +52,8 @@ class Environment(IdMixin, TimestampMixin, Base):
     organization_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("organizations.id"))
     key: Mapped[str] = mapped_column(String(100))
     name: Mapped[str] = mapped_column(String(200))
+    # Changes that affect a protected environment need the release permission.
+    protected: Mapped[bool] = mapped_column(server_default=false())
 
 
 class FeatureFlag(IdMixin, TimestampMixin, RevisionMixin, Base):
@@ -70,6 +73,8 @@ class FeatureFlag(IdMixin, TimestampMixin, RevisionMixin, Base):
     value_type: Mapped[ValueType] = mapped_column(text_enum(ValueType, "value_type"))
     # Served while the flag is disabled, and to users who do not receive it.
     default_value: Mapped[Any] = mapped_column(JSONB)
+    # Values of sensitive flags are stored encrypted, here, in states and in snapshots.
+    sensitive: Mapped[bool] = mapped_column(server_default=false())
     archived_at: Mapped[datetime | None]
 
 

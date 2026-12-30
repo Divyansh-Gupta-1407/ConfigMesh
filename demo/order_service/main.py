@@ -9,7 +9,7 @@ from uuid import uuid4
 import httpx2
 from configmesh import Client, ConfigMeshError
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 FLAG_KEY = "new_payment_gateway"
@@ -23,8 +23,7 @@ class Settings(BaseSettings):
     user_service_url: str = "http://127.0.0.1:8001"
     payment_service_url: str = "http://127.0.0.1:8003"
     configmesh_url: str = "http://127.0.0.1:8000"
-    configmesh_organization_id: str
-    configmesh_environment: str = "production"
+    configmesh_api_key: SecretStr
     # Where the SDK keeps a copy of the configuration. Empty: nowhere.
     configmesh_cache_directory: str = ""
 
@@ -62,8 +61,7 @@ settings = Settings()
 http = httpx2.Client(timeout=5)
 flags = Client(
     base_url=settings.configmesh_url,
-    organization_id=settings.configmesh_organization_id,
-    environment=settings.configmesh_environment,
+    api_key=settings.configmesh_api_key.get_secret_value(),
     cache_directory=settings.configmesh_cache_directory,
 )
 

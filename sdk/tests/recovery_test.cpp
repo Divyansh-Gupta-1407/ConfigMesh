@@ -34,8 +34,7 @@ class RecoveryTest : public testing::Test {
   Options options() const {
     Options options;
     options.base_url = server.url();
-    options.organization_id = "org";
-    options.environment = "production";
+    options.api_key = "cmk_id_secret";
     options.timeout = milliseconds(2000);
     options.reconcile_interval = std::chrono::hours(1);
     options.cache_directory = (directory / "cache").string();
@@ -48,7 +47,7 @@ class RecoveryTest : public testing::Test {
     return manual;
   }
 
-  fs::path copy() const { return directory / "cache" / "org+production.json"; }
+  fs::path copy() const { return directory / "cache" / "cmk_id.json"; }
 
   std::string read_copy() const {
     std::ifstream file(copy());
@@ -139,16 +138,22 @@ TEST_F(RecoveryTest, FirstDownloadReplacesTheCopyWhateverItsVersion) {
   EXPECT_EQ(client.config_version(), 2) << "after that, older versions are refused";
 }
 
-TEST_F(RecoveryTest, EnvironmentsDoNotShareACopy) {
+TEST_F(RecoveryTest, KeysDoNotShareACopy) {
   Client(manual_options()).initialize();
   server.stop();
-  for (const char* environment : {"staging", "../production", "production.json"}) {
-    Options other = manual_options();
-    other.environment = environment;
-    Client client(other);
-    EXPECT_THROW(client.initialize(), Error);
-    EXPECT_FALSE(client.config_version()) << environment;
-  }
+  Options other = manual_options();
+  other.api_key = "cmk_other_secret";
+  Client client(other);
+  EXPECT_THROW(client.initialize(), Error);
+  EXPECT_FALSE(client.config_version());
+}
+
+TEST_F(RecoveryTest, RevokedKeyKeepsTheLastConfiguration) {
+  Client client(manual_options());
+  client.initialize();
+  server.respond(401, "{}");
+  EXPECT_THROW(client.initialize(), Error);
+  EXPECT_TRUE(client.is_enabled("on"));
 }
 
 TEST_F(RecoveryTest, UnusableDirectoryIsReportedImmediately) {

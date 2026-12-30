@@ -33,7 +33,7 @@ Start the [ConfigMesh API](../README.md#run-the-api) in another terminal, then:
 .venv/bin/python run_demo.py
 ```
 
-It creates a new organization and starts the services, with two instances of the Order Service (8002 and 8004). Then it changes the rollout several times and finally rolls back. After each change it prints how long both instances took to receive it, places 100 orders at each, and checks that they chose the same users.
+It asks for the login of your [administrator account](../README.md#run-the-api), or reads it from `CONFIGMESH_EMAIL` and `CONFIGMESH_PASSWORD`. It creates a new organization with an API key and starts the services, with two instances of the Order Service (8002 and 8004). Then it changes the rollout several times and finally rolls back. After each change it prints how long both instances took to receive it, places 100 orders at each, and checks that they chose the same users.
 
 At 20% you will see 10 of 100 users on the new gateway, not 20. That is chance: percentages are approximate for small groups. The same flag gives 19.9% for 1,000 users and 20.0% for 10,000.
 

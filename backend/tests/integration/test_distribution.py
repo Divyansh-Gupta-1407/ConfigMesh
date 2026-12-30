@@ -13,7 +13,13 @@ from redis import Redis
 
 from app.core.config import Settings
 from app.modules.distribution.outbox import CHANNEL
-from tests.integration.conftest import Tenant, alembic_config, create_tenant, recreate_database
+from tests.integration.conftest import (
+    Tenant,
+    administrator_headers,
+    alembic_config,
+    create_tenant,
+    recreate_database,
+)
 from tests.integration.servers import listening, running
 
 UNREACHABLE = "redis://127.0.0.1:1"
@@ -47,9 +53,9 @@ def second(shared: Settings) -> Iterator[str]:
 
 
 @pytest.fixture
-def tenant(first: str) -> Iterator[Tenant]:
+def tenant(shared: Settings, first: str) -> Iterator[Tenant]:
     """An organization that is changed only through the first instance."""
-    with httpx2.Client(base_url=first) as client:
+    with httpx2.Client(base_url=first, headers=administrator_headers(shared)) as client:
         tenant = create_tenant(client)
         tenant.add_environment("production")
         tenant.add_flag("flag")
@@ -122,7 +128,10 @@ def test_change_during_a_redis_disconnection_is_found(
 
 def test_changes_are_saved_and_found_without_redis(shared: Settings) -> None:
     settings = shared.model_copy(update={"redis_url": UNREACHABLE, "reconcile_seconds": 0.2})
-    with running(settings) as url, httpx2.Client(base_url=url) as client:
+    with (
+        running(settings) as url,
+        httpx2.Client(base_url=url, headers=administrator_headers(shared)) as client,
+    ):
         tenant = create_tenant(client)
         tenant.add_environment("production")
         tenant.add_flag("flag")
@@ -141,7 +150,10 @@ def test_open_streams_receive_heartbeats(second: str, tenant: Tenant) -> None:
 
 def test_open_streams_hold_no_database_connection(shared: Settings) -> None:
     """The pool allows 15 connections, so 20 streams would block everything else."""
-    with running(shared) as url, httpx2.Client(base_url=url) as client:
+    with (
+        running(shared) as url,
+        httpx2.Client(base_url=url, headers=administrator_headers(shared)) as client,
+    ):
         tenant = create_tenant(client)
         tenant.add_environment("production")
         streams = [listening(url, tenant) for _ in range(20)]
@@ -153,22 +165,37 @@ def test_open_streams_hold_no_database_connection(shared: Settings) -> None:
             stream.__exit__(None, None, None)
 
 
-def test_stream_of_unknown_environment_is_not_found(client: TestClient) -> None:
-    tenant = create_tenant(client)
-    tenant.get("/environments/missing/events", 404)
+def test_revoked_key_ends_open_streams(shared: Settings) -> None:
+    settings = shared.model_copy(update={"reconcile_seconds": 0.2})
+    headers = administrator_headers(shared)
+    with running(settings) as url, httpx2.Client(base_url=url, headers=headers) as client:
+        tenant = create_tenant(client)
+        tenant.add_environment("production")
+        other = Tenant(client, tenant.id)
+        with listening(url, tenant) as revoked, listening(url, other) as valid:
+            assert (revoked.next(), valid.next()) == (1, 1)
+            prefix = tenant.api_keys["production"].rpartition("_")[0]
+            keys = tenant.get("/environments/production/api-keys")["items"]
+            key_id = next(key["id"] for key in keys if key["key_prefix"] == prefix)
+            tenant.delete(f"/environments/production/api-keys/{key_id}")
+            assert revoked.ended.wait(5)
+            tenant.add_flag("flag")
+            assert valid.next() == 2, "other keys keep working"
 
 
 def test_unchanged_configuration_is_not_sent_again(client: TestClient) -> None:
     tenant = create_tenant(client)
     tenant.add_environment("production")
-    path = f"/api/v1/organizations/{tenant.id}/environments/production/configuration"
-    tag = client.get(path).headers["etag"]
-    assert tag == '"1"'
+    path, key = "/api/v1/sdk/configuration", tenant.sdk_headers()
+    first = client.get(path, headers=key)
+    assert first.json() == {"version": 1, "snapshot": {"schema_version": 2, "flags": {}}}
+    tag = first.headers["etag"]
+    assert (tag, first.headers["cache-control"]) == ('"1"', "no-store")
 
     for header in (tag, f"W/{tag}", f'"7", {tag}'):
-        response = client.get(path, headers={"If-None-Match": header})
+        response = client.get(path, headers={**key, "If-None-Match": header})
         assert (response.status_code, response.content) == (304, b""), header
 
     tenant.add_flag("flag")
-    response = client.get(path, headers={"If-None-Match": tag})
+    response = client.get(path, headers={**key, "If-None-Match": tag})
     assert (response.status_code, response.json()["version"]) == (200, 2)

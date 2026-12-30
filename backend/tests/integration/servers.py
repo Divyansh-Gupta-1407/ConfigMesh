@@ -41,6 +41,7 @@ class Stream:
     def __init__(self) -> None:
         self.versions: Queue[int] = Queue()
         self.heartbeats: Queue[None] = Queue()
+        self.ended = threading.Event()
 
     def next(self, timeout: float = 5) -> int:
         return self.versions.get(timeout=timeout)
@@ -53,7 +54,8 @@ class Stream:
 @contextmanager
 def listening(url: str, tenant: Tenant, environment: str = "production") -> Iterator[Stream]:
     stream = Stream()
-    path = f"{url}/api/v1/organizations/{tenant.id}/environments/{environment}/events"
+    path = f"{url}/api/v1/sdk/events"
+    headers = tenant.sdk_headers(environment)
     ready = threading.Event()
     stop = threading.Event()
 
@@ -61,7 +63,7 @@ def listening(url: str, tenant: Tenant, environment: str = "production") -> Iter
         # The server ends open streams when it shuts down.
         with (
             suppress(httpx2.RemoteProtocolError),
-            httpx2.stream("GET", path, timeout=10) as response,
+            httpx2.stream("GET", path, headers=headers, timeout=10) as response,
         ):
             assert response.headers["content-type"].startswith("text/event-stream")
             ready.set()
@@ -72,6 +74,7 @@ def listening(url: str, tenant: Tenant, environment: str = "production") -> Iter
                     stream.versions.put(json.loads(line.removeprefix("data: "))["version"])
                 elif line.startswith(":"):
                     stream.heartbeats.put(None)
+        stream.ended.set()
 
     thread = threading.Thread(target=read, daemon=True)
     thread.start()

@@ -20,7 +20,4 @@ struct ConfigurationRequest {
 std::optional<std::string> download_configuration(const ConfigurationRequest& request,
                                                   const std::atomic<bool>& cancelled);
 
-/// Makes text safe to use as one part of a URL path.
-std::string escape_url_part(const std::string& text);
-
 }  // namespace configmesh::detail

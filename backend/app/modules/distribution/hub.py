@@ -2,7 +2,7 @@
 
 import asyncio
 import uuid
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 
 
@@ -15,19 +15,24 @@ class _Watched:
 class Subscription:
     """One connected SDK."""
 
-    def __init__(self, watched: _Watched) -> None:
+    def __init__(self, watched: _Watched, api_key_id: uuid.UUID) -> None:
         self._watched = watched
+        self.api_key_id = api_key_id
+        self.closed = False
         self._seen = 0
         self.changed = asyncio.Event()
 
-    async def next_version(self) -> int:
+    async def next_version(self) -> int | None:
         """Wait for a version this subscriber has not seen.
 
         A slow subscriber skips to the newest version, so nothing queues up for it.
+        Returns None once the subscription has been closed.
         """
-        while self._watched.version <= self._seen:
+        while not self.closed and self._watched.version <= self._seen:
             self.changed.clear()
             await self.changed.wait()
+        if self.closed:
+            return None
         self._seen = self._watched.version
         return self._seen
 
@@ -42,9 +47,9 @@ class Hub:
         self._environments: dict[uuid.UUID, _Watched] = {}
 
     @contextmanager
-    def subscribe(self, environment_id: uuid.UUID) -> Iterator[Subscription]:
+    def subscribe(self, environment_id: uuid.UUID, api_key_id: uuid.UUID) -> Iterator[Subscription]:
         watched = self._environments.setdefault(environment_id, _Watched())
-        subscription = Subscription(watched)
+        subscription = Subscription(watched, api_key_id)
         watched.subscriptions.add(subscription)
         try:
             yield subscription
@@ -61,6 +66,21 @@ class Hub:
         watched.version = version
         for subscription in watched.subscriptions:
             subscription.changed.set()
+
+    def close_subscriptions(self, api_key_ids: Collection[uuid.UUID]) -> None:
+        """End the connections that were opened with these keys."""
+        for watched in self._environments.values():
+            for subscription in watched.subscriptions:
+                if subscription.api_key_id in api_key_ids:
+                    subscription.closed = True
+                    subscription.changed.set()
+
+    def api_key_ids(self) -> set[uuid.UUID]:
+        return {
+            subscription.api_key_id
+            for watched in self._environments.values()
+            for subscription in watched.subscriptions
+        }
 
     def watched_environments(self) -> list[uuid.UUID]:
         return list(self._environments)

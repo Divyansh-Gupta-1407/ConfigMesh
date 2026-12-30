@@ -103,13 +103,10 @@ PYBIND11_MODULE(_native, module) {
 
   // The destructor waits for the background thread; other Python threads need not.
   py::class_<Client>(module, "Client", py::release_gil_before_calling_cpp_dtor())
-      .def(py::init([](std::string base_url, std::string organization_id, std::string environment,
-                       std::string api_key, double timeout_seconds, bool automatic_updates,
+      .def(py::init([](std::string base_url, std::string api_key, double timeout_seconds, bool automatic_updates,
                        double reconcile_interval_seconds, std::string cache_directory) {
              Options options;
              options.base_url = std::move(base_url);
-             options.organization_id = std::move(organization_id);
-             options.environment = std::move(environment);
              options.api_key = std::move(api_key);
              options.timeout = to_milliseconds(timeout_seconds, "timeout_seconds");
              options.automatic_updates = automatic_updates;
@@ -118,8 +115,8 @@ PYBIND11_MODULE(_native, module) {
              options.cache_directory = std::move(cache_directory);
              return std::make_unique<Client>(std::move(options));
            }),
-           py::kw_only(), py::arg("base_url"), py::arg("organization_id"), py::arg("environment"),
-           py::arg("api_key") = "", py::arg("timeout_seconds") = 5.0,
+           py::kw_only(), py::arg("base_url"), py::arg("api_key"),
+           py::arg("timeout_seconds") = 5.0,
            py::arg("automatic_updates") = true, py::arg("reconcile_interval_seconds") = 30.0,
            py::arg("cache_directory") = "")
       // Releasing Python's global lock lets other threads work during the download.

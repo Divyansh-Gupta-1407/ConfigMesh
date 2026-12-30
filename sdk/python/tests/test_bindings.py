@@ -42,8 +42,7 @@ class Handler(BaseHTTPRequestHandler):
 def make_client(url: str) -> Client:
     return Client(
         base_url=url,
-        organization_id="org",
-        environment="production",
+        api_key="cmk_id_secret",
         timeout_seconds=2,
         automatic_updates=False,
     )
@@ -89,12 +88,12 @@ def test_failed_download_raises_and_client_stays_usable() -> None:
 
 
 def test_invalid_arguments_raise_python_errors(client: Client) -> None:
-    with pytest.raises(ValueError, match="organization_id"):
-        Client(base_url="http://localhost", organization_id="", environment="production")
+    with pytest.raises(ValueError, match="api_key"):
+        Client(base_url="http://localhost", api_key="wrong")
     with pytest.raises(ValueError, match="timeout"):
-        Client(base_url="x", organization_id="x", environment="x", timeout_seconds=0)
+        Client(base_url="x", api_key="cmk_id_secret", timeout_seconds=0)
     with pytest.raises(ValueError, match="reconcile_interval"):
-        Client(base_url="x", organization_id="x", environment="x", reconcile_interval_seconds=-1)
+        Client(base_url="x", api_key="cmk_id_secret", reconcile_interval_seconds=-1)
     with pytest.raises(TypeError, match="unsupported type"):
         client.is_enabled("on", "user", {"a": object()})
     with pytest.raises(TypeError, match="keys"):
@@ -120,8 +119,7 @@ def test_updates_arrive_in_the_background() -> None:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     client = Client(
         base_url=f"http://127.0.0.1:{server.server_port}",
-        organization_id="org",
-        environment="production",
+        api_key="cmk_id_secret",
         reconcile_interval_seconds=0.05,
     )
     client.initialize()
@@ -143,8 +141,7 @@ def test_configuration_is_saved_for_the_next_start(tmp_path: Path) -> None:
     def client(port: int) -> Client:
         return Client(
             base_url=f"http://127.0.0.1:{port}",
-            organization_id="org",
-            environment="production",
+            api_key="cmk_id_secret",
             automatic_updates=False,
             cache_directory=str(tmp_path),
         )

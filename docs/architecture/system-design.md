@@ -52,7 +52,7 @@ Independent deployment of modules may be considered later if justified by scalab
 
 ### 3.1 Identity Module
 
-Responsible for authentication, organization management, user memberships, role management and API key validation.
+Responsible for authentication, organization management, user memberships, role management and API key validation. See [Security](security.md).
 
 ### 3.2 Configuration Module
 

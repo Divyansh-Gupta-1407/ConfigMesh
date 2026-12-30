@@ -26,9 +26,7 @@ class UpdatesTest : public testing::Test {
   Options options(milliseconds reconcile_interval = std::chrono::hours(1)) const {
     Options options;
     options.base_url = server.url();
-    options.organization_id = "org";
-    options.environment = "production";
-    options.api_key = "secret";
+    options.api_key = "cmk_id_secret";
     options.timeout = milliseconds(2000);
     options.reconcile_interval = reconcile_interval;
     return options;

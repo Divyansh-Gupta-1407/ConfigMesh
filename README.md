@@ -2,7 +2,7 @@
 
 ConfigMesh is a distributed feature flag and dynamic configuration management platform. Teams manage flags centrally, and applications evaluate them locally through a C++17 SDK instead of making a network request for every check.
 
-> **Status:** Phase 5 is complete. The backend manages, versions and rolls back feature flags. The C++ SDK evaluates them inside applications, receives changes automatically and keeps working during outages. Authentication and the dashboard are not built yet. See [Project status](docs/PROJECT_STATUS.md).
+> **Status:** Phase 6 is complete. The backend manages, versions and rolls back feature flags, with login, roles, API keys and an audit log. The C++ SDK evaluates them inside applications, receives changes automatically and keeps working during outages. The dashboard is not built yet. See [Project status](docs/PROJECT_STATUS.md).
 
 ## Repository layout
 
@@ -58,16 +58,24 @@ Host port **6380** avoids a collision with another Redis on 6379. If you have a 
 
 ### Run the API
 
+Create the tables and your administrator account. The second command asks for a password:
+
 ```bash
 alembic upgrade head
+python -m app.cli create-administrator you@example.com "Your Name"
+```
+
+Then start the server:
+
+```bash
 uvicorn --factory app.main:create_app --reload --timeout-graceful-shutdown 3
 ```
 
 The last option matters because connected SDKs keep a request open. Without it, stopping or reloading waits until they disconnect. With it, uvicorn may print a `CancelledError` for each open stream, which is harmless.
 
-Open <http://127.0.0.1:8000/docs> to try the API.
+Open <http://127.0.0.1:8000/docs> to try the API. Log in with `POST /api/v1/auth/login`, choose **Authorize**, and paste the token.
 
-> There is no authentication until Phase 6. Do not make the server reachable from other machines.
+> Connections are not encrypted. Do not make the server reachable from other machines without HTTPS; see [Security](docs/architecture/security.md#limits).
 
 ## Checks
 
@@ -87,7 +95,7 @@ pytest -m "not integration"    # without PostgreSQL and Redis
 
 - [Project brief](docs/project-brief.md)
 - [Functional](docs/requirements/functional-requirements.md) and [non-functional](docs/requirements/non-functional-requirements.md) requirements
-- [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md), [feature evaluation](docs/architecture/evaluation.md), [configuration distribution](docs/architecture/distribution.md) and [reliability](docs/architecture/reliability.md)
+- [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md), [feature evaluation](docs/architecture/evaluation.md), [configuration distribution](docs/architecture/distribution.md), [reliability](docs/architecture/reliability.md) and [security](docs/architecture/security.md)
 - [C++ SDK](sdk/README.md) and [demo services](demo/README.md)
 - [Development conventions](docs/development/conventions.md)
 - [Phase reports](docs/phase-reports/)

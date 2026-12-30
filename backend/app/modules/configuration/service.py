@@ -15,6 +15,8 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.database import flush_or_conflict, paginate
 from app.core.errors import ConflictError, InvalidValueError, NotFoundError
+from app.core.secrets import ValueCipher
+from app.modules.audit import service as audit
 from app.modules.configuration.models import (
     ChangeType,
     Environment,
@@ -43,25 +45,37 @@ from app.modules.configuration.versions import (
     get_version,
     publish_version,
 )
+from app.modules.identity.access import Access, Permission
 from app.modules.identity.service import get_organization, lock_organization
 
 # Environments
 
 
-def create_environment(
-    session: Session, organization_id: uuid.UUID, data: EnvironmentCreate
-) -> Environment:
-    lock_organization(session, organization_id)
-    environment = Environment(organization_id=organization_id, key=data.key, name=data.name)
+def create_environment(session: Session, access: Access, data: EnvironmentCreate) -> Environment:
+    lock_organization(session, access.organization_id)
+    environment = Environment(
+        organization_id=access.organization_id,
+        key=data.key,
+        name=data.name,
+        protected=data.protected,
+    )
     session.add(environment)
     flush_or_conflict(session, f"Environment '{data.key}' already exists")
 
     # Include archived flags so that every flag has a state in every environment.
     for flag in session.scalars(
-        select(FeatureFlag).where(FeatureFlag.organization_id == organization_id)
+        select(FeatureFlag).where(FeatureFlag.organization_id == access.organization_id)
     ):
         session.add(_initial_state(flag, environment))
     publish_version(session, environment, ChangeType.ENVIRONMENT_CREATED)
+    audit.record_change(
+        session,
+        access,
+        "environment.created",
+        "environment",
+        environment.key,
+        {"name": environment.name, "protected": environment.protected},
+    )
     return environment
 
 
@@ -92,10 +106,26 @@ def get_environment(session: Session, organization_id: uuid.UUID, key: str) -> E
 
 
 def update_environment(
-    session: Session, organization_id: uuid.UUID, key: str, data: EnvironmentUpdate
+    session: Session, access: Access, key: str, data: EnvironmentUpdate
 ) -> Environment:
-    environment = get_environment(session, organization_id, key)
-    environment.name = data.name
+    # The lock makes a change that depends on the protection wait for this one.
+    lock_organization(session, access.organization_id)
+    environment = get_environment(session, access.organization_id, key)
+    before = _values(environment, "name", "protected")
+    if data.name is not None:
+        environment.name = data.name
+    if data.protected is not None:
+        environment.protected = data.protected
+    changes = audit.changes(before, _values(environment, "name", "protected"))
+    if changes:
+        audit.record_change(
+            session,
+            access,
+            "environment.updated",
+            "environment",
+            environment.key,
+            {"changes": changes},
+        )
     session.flush()
     return environment
 
@@ -103,7 +133,9 @@ def update_environment(
 # Feature flags
 
 
-def create_flag(session: Session, organization_id: uuid.UUID, data: FlagCreate) -> FeatureFlag:
+def create_flag(
+    session: Session, access: Access, data: FlagCreate, cipher: ValueCipher
+) -> FeatureFlag:
     default_value = data.default_value
     if "default_value" not in data.model_fields_set:
         if data.value_type is not ValueType.BOOLEAN:
@@ -112,22 +144,44 @@ def create_flag(session: Session, organization_id: uuid.UUID, data: FlagCreate) 
             )
         default_value = False
     validate_default_value(data.value_type, default_value)
+    if data.sensitive:
+        if data.value_type is ValueType.BOOLEAN:
+            raise InvalidValueError("sensitive", "is not possible for boolean flags")
+        if not cipher.is_available:
+            raise InvalidValueError(
+                "sensitive", "needs CONFIGMESH_ENCRYPTION_KEYS to be set on the server"
+            )
+        default_value = cipher.encrypt(default_value)
 
-    lock_organization(session, organization_id)
+    lock_organization(session, access.organization_id)
     flag = FeatureFlag(
-        organization_id=organization_id,
+        organization_id=access.organization_id,
         key=data.key,
         name=data.name,
         description=data.description,
         value_type=data.value_type,
         default_value=default_value,
+        sensitive=data.sensitive,
     )
     session.add(flag)
     flush_or_conflict(session, f"Flag '{data.key}' already exists, or was archived")
 
-    for environment in _all_environments(session, organization_id):
+    for environment in _all_environments(session, access.organization_id):
         session.add(_initial_state(flag, environment))
         publish_version(session, environment, ChangeType.FLAG_CREATED, flag.key)
+    audit.record_change(
+        session,
+        access,
+        "flag.created",
+        "flag",
+        flag.key,
+        {
+            "name": flag.name,
+            "value_type": flag.value_type,
+            "sensitive": flag.sensitive,
+            "default_value": audit.HIDDEN if flag.sensitive else flag.default_value,
+        },
+    )
     return flag
 
 
@@ -159,35 +213,44 @@ def get_flag(session: Session, organization_id: uuid.UUID, key: str) -> FeatureF
 
 
 def update_flag(
-    session: Session, organization_id: uuid.UUID, key: str, data: FlagUpdate
+    session: Session, access: Access, key: str, data: FlagUpdate, cipher: ValueCipher
 ) -> FeatureFlag:
-    lock_organization(session, organization_id)
-    flag = _get_active_flag(session, organization_id, key)
+    lock_organization(session, access.organization_id)
+    flag = _get_active_flag(session, access.organization_id, key)
     _check_revision(flag, data.expected_revision)
+    environments = _all_environments(session, access.organization_id)
+    before = _values(flag, *FLAG_FIELDS)
     if data.name is not None:
         flag.name = data.name
     if data.description is not None:
         flag.description = data.description
     if data.default_value is not None:
         validate_default_value(flag.value_type, data.default_value)
-        _set_json(flag, "default_value", data.default_value)
+        _require_release_if_protected(access, environments)
+        _set_value(flag, "default_value", data.default_value, flag.sensitive, cipher)
+    changes = _changes(flag, before, _values(flag, *FLAG_FIELDS))
+    if changes:
+        audit.record_change(session, access, "flag.updated", "flag", flag.key, {"changes": changes})
     session.flush()
 
     # Creates no version when only the name or description changed.
-    for environment in _all_environments(session, organization_id):
+    for environment in environments:
         publish_version(session, environment, ChangeType.FLAG_UPDATED, flag.key)
     return flag
 
 
-def archive_flag(session: Session, organization_id: uuid.UUID, key: str) -> None:
+def archive_flag(session: Session, access: Access, key: str) -> None:
     """Remove a flag from future snapshots but keep it and its history."""
-    lock_organization(session, organization_id)
-    flag = get_flag(session, organization_id, key)
+    lock_organization(session, access.organization_id)
+    flag = get_flag(session, access.organization_id, key)
     if flag.archived_at is not None:
         return
+    environments = _all_environments(session, access.organization_id)
+    _require_release_if_protected(access, environments)
     flag.archived_at = datetime.now(UTC)
-    for environment in _all_environments(session, organization_id):
+    for environment in environments:
         publish_version(session, environment, ChangeType.FLAG_ARCHIVED, flag.key)
+    audit.record_change(session, access, "flag.archived", "flag", flag.key)
 
 
 # Flag state in one environment
@@ -222,24 +285,37 @@ def get_flag_state(
 
 def update_flag_state(
     session: Session,
-    organization_id: uuid.UUID,
+    access: Access,
     environment_key: str,
     flag_key: str,
     data: FlagStateUpdate,
+    cipher: ValueCipher,
 ) -> FlagEnvironmentState:
-    lock_organization(session, organization_id)
-    environment = get_environment(session, organization_id, environment_key)
-    state = get_flag_state(session, organization_id, environment_key, flag_key)
+    lock_organization(session, access.organization_id)
+    environment = get_environment(session, access.organization_id, environment_key)
+    state = get_flag_state(session, access.organization_id, environment_key, flag_key)
+    _require_release_if_protected(access, [environment])
     _check_revision(state, data.expected_revision)
+    before = _values(state, *STATE_FIELDS)
     if data.enabled is not None:
         state.enabled = data.enabled
     if data.value is not None:
         validate_enabled_value(state.flag.value_type, data.value)
-        _set_json(state, "value", data.value)
+        _set_value(state, "value", data.value, state.flag.sensitive, cipher)
     if data.rollout_percentage is not None:
         state.rollout_percentage = data.rollout_percentage
     if data.rules is not None:
         _set_json(state, "rules", [rule.model_dump(mode="json") for rule in data.rules])
+    changes = _changes(state.flag, before, _values(state, *STATE_FIELDS))
+    if changes:
+        audit.record_change(
+            session,
+            access,
+            "flag_state.updated",
+            "flag_state",
+            f"{environment.key}/{flag_key}",
+            {"changes": changes},
+        )
     publish_version(session, environment, ChangeType.FLAG_UPDATED, flag_key)
     return state
 
@@ -248,15 +324,19 @@ def update_flag_state(
 
 
 def roll_back(
-    session: Session, organization_id: uuid.UUID, environment_key: str, data: RollbackRequest
+    session: Session,
+    access: Access,
+    environment_key: str,
+    data: RollbackRequest,
+    cipher: ValueCipher,
 ) -> RollbackResult:
     """Copy the flag states of an earlier version into a new version.
 
     Changes only this environment. Default values and archiving affect all environments,
     so differences there are reported instead.
     """
-    lock_organization(session, organization_id)
-    environment = get_environment(session, organization_id, environment_key)
+    lock_organization(session, access.organization_id)
+    environment = get_environment(session, access.organization_id, environment_key)
     current = _current_version(session, environment)
     if current != data.expected_version:
         raise ConflictError(
@@ -292,18 +372,70 @@ def roll_back(
         # Snapshots of schema version 1 have no percentage or rules.
         state.rollout_percentage = saved.get("rollout_percentage", 100)
         _set_json(state, "rules", saved.get("rules", []))
-        if canonical_json(saved["default_value"]) != canonical_json(flag.default_value):
+        if _plain_json(saved["default_value"], flag.sensitive, cipher) != _plain_json(
+            flag.default_value, flag.sensitive, cipher
+        ):
             report(flag, DifferenceReason.DEFAULT_VALUE_CHANGED)
 
     publish_version(session, environment, ChangeType.ROLLED_BACK, restored_version=data.version)
+    version = _current_version(session, environment)
+    if version != current:
+        audit.record_change(
+            session,
+            access,
+            "environment.rolled_back",
+            "environment",
+            environment.key,
+            {"restored_version": data.version, "version": version},
+        )
     return RollbackResult(
-        version=_current_version(session, environment),
+        version=version,
         restored_version=data.version,
         differences=differences,
     )
 
 
 # Helpers
+
+FLAG_FIELDS = ("name", "description", "default_value")
+STATE_FIELDS = ("enabled", "value", "rollout_percentage", "rules")
+
+
+def _values(item: Environment | FeatureFlag | FlagEnvironmentState, *fields: str) -> dict[str, Any]:
+    return {field: getattr(item, field) for field in fields}
+
+
+def _changes(flag: FeatureFlag, before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    hidden = ("value", "default_value") if flag.sensitive else ()
+    return audit.changes(before, after, hidden)
+
+
+def _require_release_if_protected(access: Access, environments: Sequence[Environment]) -> None:
+    """Requires the organization lock, so that the protection cannot change meanwhile."""
+    if any(environment.protected for environment in environments):
+        access.require(Permission.RELEASE)
+
+
+def _plain_json(stored: Any, sensitive: bool, cipher: ValueCipher) -> str:
+    return canonical_json(cipher.decrypt(stored) if sensitive else stored)
+
+
+def _set_value(
+    target: FeatureFlag | FlagEnvironmentState,
+    field: str,
+    value: Any,
+    sensitive: bool,
+    cipher: ValueCipher,
+) -> None:
+    """Assign a flag value, encrypted if it is sensitive.
+
+    Encrypting the same value twice gives different results, so compare the plain ones.
+    Otherwise saving without a change would create a version.
+    """
+    if not sensitive:
+        _set_json(target, field, value)
+    elif _plain_json(getattr(target, field), True, cipher) != canonical_json(value):
+        setattr(target, field, cipher.encrypt(value))
 
 
 def _current_version(session: Session, environment: Environment) -> int:

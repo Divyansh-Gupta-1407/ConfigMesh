@@ -10,7 +10,7 @@
 #include <iterator>
 #include <utility>
 
-#include "http.hpp"
+#include "api_key.hpp"
 
 namespace configmesh::detail {
 namespace {
@@ -48,9 +48,8 @@ bool write_all(int file, const std::string& text) {
 
 SnapshotFile::SnapshotFile(const Options& options)
     : directory_(options.cache_directory),
-      // Escaping removes "/" and "+", so names cannot leave the directory or collide.
-      path_(directory_ + "/" + escape_url_part(options.organization_id) + "+" +
-            escape_url_part(options.environment) + ".json") {
+      // Never the secret part of the key. Each key, and so each environment, has a file.
+      path_(directory_ + "/" + api_key_id(options.api_key) + ".json") {
   std::error_code error;
   std::filesystem::create_directories(directory_, error);
   if (error || ::access(directory_.c_str(), R_OK | W_OK | X_OK) != 0) {

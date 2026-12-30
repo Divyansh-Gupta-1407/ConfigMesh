@@ -19,14 +19,31 @@ anyio==4.16.0
     #   httpx2
     #   starlette
     #   watchfiles
+argon2-cffi==25.1.0
+    # via
+    #   -c requirements.txt
+    #   configmesh-backend (pyproject.toml)
+argon2-cffi-bindings==26.2.0
+    # via
+    #   -c requirements.txt
+    #   argon2-cffi
 ast-serialize==0.13.1
     # via mypy
+cffi==2.1.1
+    # via
+    #   -c requirements.txt
+    #   argon2-cffi-bindings
+    #   cryptography
 click==8.5.1
     # via
     #   -c requirements.txt
     #   uvicorn
 coverage==7.18.1
     # via pytest-cov
+cryptography==51.0.1
+    # via
+    #   -c requirements.txt
+    #   configmesh-backend (pyproject.toml)
 fastapi==0.169.1
     # via
     #   -c requirements.txt
@@ -87,6 +104,10 @@ psycopg-binary==3.3.11
     # via
     #   -c requirements.txt
     #   psycopg
+pycparser==3.12
+    # via
+    #   -c requirements.txt
+    #   cffi
 pydantic==2.14.4
     # via
     #   -c requirements.txt

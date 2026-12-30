@@ -12,7 +12,7 @@ sequenceDiagram
     participant R as Redis
     participant B as Backend 2
     participant S as SDK
-    S->>B: GET /events (stays open)
+    S->>B: GET /sdk/events (stays open)
     U->>A: PATCH flag
     A->>P: One transaction: version 8 and its outbox event
     A-->>U: 200
@@ -20,7 +20,7 @@ sequenceDiagram
     A->>R: Publish "version 8 exists"
     R->>B: Deliver to every instance
     B->>S: SSE: {"version": 8}
-    S->>B: GET /configuration
+    S->>B: GET /sdk/configuration
     B-->>S: Snapshot 8
     Note over S: Check it, then swap it in
 ```

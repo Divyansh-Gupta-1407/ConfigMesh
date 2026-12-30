@@ -4,7 +4,8 @@ from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, PostgresDsn, RedisDsn
+from cryptography.fernet import Fernet
+from pydantic import Field, PostgresDsn, RedisDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -48,6 +49,26 @@ class Settings(BaseSettings):
     reconcile_seconds: float = Field(default=30, gt=0)
     # SDKs give up on a stream after 45 silent seconds, so this must stay well below that.
     heartbeat_seconds: float = Field(default=15, gt=0, le=20)
+
+    # How long a login lasts.
+    session_hours: float = Field(default=12, gt=0, le=24 * 30)
+    # For sensitive flag values, separated by commas. The first key encrypts. Saved
+    # versions are permanent, so a key that has been used must stay in the list.
+    encryption_keys: SecretStr = SecretStr("")
+
+    @field_validator("encryption_keys")
+    @classmethod
+    def _check_encryption_keys(cls, value: SecretStr) -> SecretStr:
+        for key in split_keys(value):
+            try:
+                Fernet(key)
+            except ValueError:
+                raise ValueError("must contain keys made by 'python -m app.cli new-key'") from None
+        return value
+
+
+def split_keys(value: SecretStr) -> list[str]:
+    return [key.strip() for key in value.get_secret_value().split(",") if key.strip()]
 
 
 @lru_cache

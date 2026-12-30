@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 
 import redis.asyncio
@@ -20,6 +20,7 @@ from app.modules.configuration.versions import get_latest_version_numbers
 from app.modules.distribution.events import ConfigurationUpdated
 from app.modules.distribution.hub import Hub
 from app.modules.distribution.outbox import BATCH_SIZE, CHANNEL, publish_pending
+from app.modules.identity.api_keys import find_revoked
 
 logger = logging.getLogger(__name__)
 
@@ -101,9 +102,21 @@ class _Worker:
                     self._receive(message["data"])
 
     async def reconcile(self) -> None:
-        """Regularly compare with PostgreSQL, in case an event was lost."""
+        """Regularly compare with PostgreSQL: lost events and revoked API keys."""
         await asyncio.sleep(self._settings.reconcile_seconds)
         await self._check_versions()
+        await self._check_api_keys()
+
+    async def _check_api_keys(self) -> None:
+        api_key_ids = self._hub.api_key_ids()
+        if not api_key_ids:
+            return
+
+        def read() -> Sequence[uuid.UUID]:
+            with self._factory() as session:
+                return find_revoked(session, api_key_ids)
+
+        self._hub.close_subscriptions(await asyncio.to_thread(read))
 
     async def _check_versions(self) -> None:
         environment_ids = self._hub.watched_environments()

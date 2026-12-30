@@ -7,7 +7,7 @@ from sqlalchemy.orm import SessionTransaction
 
 from app.core.config import Settings
 from app.main import create_app
-from tests.integration.conftest import Tenant
+from tests.integration.conftest import Tenant, administrator_headers
 
 STATE = "/environments/production/flags/{}"
 
@@ -176,7 +176,11 @@ def test_failed_commit_is_reported(
     def fail(*args: Any, **kwargs: Any) -> None:
         raise OperationalError("COMMIT", {}, Exception("connection lost"))
 
-    with TestClient(create_app(settings)) as client, monkeypatch.context() as patch:
+    headers = administrator_headers(settings)
+    with (
+        TestClient(create_app(settings), headers=headers) as client,
+        monkeypatch.context() as patch,
+    ):
         patch.setattr(SessionTransaction, "commit", fail)
         response = client.post(
             f"/api/v1/organizations/{tenant.id}/flags", json={"key": "lost", "name": "Lost"}

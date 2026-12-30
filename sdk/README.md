@@ -38,8 +38,7 @@ target_link_libraries(your_application PRIVATE configmesh::configmesh)
 int main() {
   configmesh::Options options;
   options.base_url = "http://127.0.0.1:8000";
-  options.organization_id = "YOUR_ORGANIZATION_ID";
-  options.environment = "production";
+  options.api_key = "YOUR_API_KEY";  // Better: read it from an environment variable.
   configmesh::Client client(options);
 
   try {
@@ -56,6 +55,8 @@ int main() {
   }
 }
 ```
+
+An Organization Administrator creates the API key for one environment, with `POST …/environments/{env}/api-keys`. The key determines which configuration the client receives.
 
 | Method | Returns |
 |---|---|
@@ -88,7 +89,7 @@ After a successful `initialize()`, one background thread keeps a connection to t
 - **While running:** the client keeps its configuration and reconnects by itself, with pauses that grow from 0.5 to 30 seconds.
 - **At the start:** `initialize()` throws if ConfigMesh cannot be reached. Catch the error and continue: the client then uses the copy in `cache_directory`, or fallback values if there is none, and keeps trying in the background. `config_version()` tells you whether it has a configuration.
 
-The directory is created if needed, and the constructor throws if it cannot be written. See [Reliability and Recovery](../docs/architecture/reliability.md) for details.
+The directory is created if needed, and the constructor throws if it cannot be written. Each API key has its own file, so after changing the key the first start needs ConfigMesh. The file contains sensitive values in plain text and is readable only by its owner. See [Reliability and Recovery](../docs/architecture/reliability.md) for details.
 
 ### Differences from the original sketch
 
@@ -96,7 +97,6 @@ The directory is created if needed, and the constructor throws if it cannot be w
 |---|---|---|
 | `Client client({.api_key = ...})` | Set the fields of `Options` one by one | That syntax is C++20 |
 | `is_enabled(flag)` only | Optional user and fallback | Rollouts and targeting depend on the user |
-| `api_key` identifies the client | `organization_id` is required; `api_key` is sent but ignored by the backend | API keys arrive in Phase 6 |
 
 ## Use in Python
 
@@ -109,8 +109,7 @@ from configmesh import Client
 
 client = Client(
     base_url="http://127.0.0.1:8000",
-    organization_id="YOUR_ORGANIZATION_ID",
-    environment="production",
+    api_key="YOUR_API_KEY",
 )
 client.initialize()
 client.is_enabled("new_payment_gateway", "user_123", {"country": "IN"})

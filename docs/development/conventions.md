@@ -37,6 +37,13 @@ alembic upgrade head
 
 Autogenerate misses triggers and `CHECK` constraints on existing tables. Never edit a migration that has been committed; add another.
 
+## Security
+
+- Every endpoint takes one of the dependencies in `identity/access.py`, such as `ViewAccess`, or `SdkAccessDep`. A test fails for endpoints without one. Truly public ones must be listed in `test_access.py`.
+- Use `access.organization_id`, never an organization from the request body.
+- Services that change something take the `Access`, check rules that depend on data while holding the lock, and call `audit.record_change()` in the same transaction.
+- Never log or record passwords, tokens or sensitive values. Return flag values to people only through the schemas that hide them.
+
 ## Distribution
 
 - Never send to Redis from a request. Record an outbox event in the transaction instead.

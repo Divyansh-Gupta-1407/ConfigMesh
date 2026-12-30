@@ -5,10 +5,12 @@ identically, because each of them will read these values.
 """
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from app.core.errors import InvalidValueError
 from app.core.schemas import MAX_NUMBER
+from app.core.secrets import ValueCipher
 from app.modules.configuration.models import ValueType
 
 MAX_VALUE_BYTES = 32 * 1024
@@ -78,3 +80,32 @@ def _check_portable(value: Any, field: str, depth: int) -> None:
         case list():
             for item in value:
                 _check_portable(item, field, depth + 1)
+
+
+def hide_sensitive_values(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Return a snapshot for people: sensitive values are null."""
+    return _replace_sensitive_values(snapshot, lambda _: None)
+
+
+def reveal_sensitive_values(snapshot: dict[str, Any], cipher: ValueCipher) -> dict[str, Any]:
+    """Return a snapshot for SDKs: sensitive values are decrypted like any other value."""
+    revealed = _replace_sensitive_values(snapshot, cipher.decrypt)
+    for flag in revealed["flags"].values():
+        flag.pop("sensitive", None)  # SDKs do not need to know.
+    return revealed
+
+
+def _replace_sensitive_values(
+    snapshot: dict[str, Any], replace: Callable[[Any], Any]
+) -> dict[str, Any]:
+    flags = {
+        key: {
+            **flag,
+            "value": replace(flag["value"]),
+            "default_value": replace(flag["default_value"]),
+        }
+        if flag.get("sensitive")
+        else dict(flag)
+        for key, flag in snapshot["flags"].items()
+    }
+    return {**snapshot, "flags": flags}

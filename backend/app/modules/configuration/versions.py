@@ -70,6 +70,7 @@ def _build_snapshot(session: Session, environment_id: uuid.UUID) -> dict[str, An
             FeatureFlag.key,
             FeatureFlag.value_type,
             FeatureFlag.default_value,
+            FeatureFlag.sensitive,
             FlagEnvironmentState.enabled,
             FlagEnvironmentState.value,
             FlagEnvironmentState.rollout_percentage,
@@ -91,6 +92,8 @@ def _build_snapshot(session: Session, environment_id: uuid.UUID) -> dict[str, An
                 "default_value": row.default_value,
                 "rollout_percentage": row.rollout_percentage,
                 "rules": row.rules,
+                # Only if true, so that existing snapshots still count as unchanged.
+                **({"sensitive": True} if row.sensitive else {}),
             }
             for row in rows
         },

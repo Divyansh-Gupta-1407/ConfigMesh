@@ -17,8 +17,7 @@ class ClientTest : public testing::Test {
   Options options() const {
     Options options;
     options.base_url = server.url();
-    options.organization_id = "org";
-    options.environment = "production";
+    options.api_key = "cmk_id_secret";
     options.timeout = std::chrono::milliseconds(2000);
     options.automatic_updates = false;  // See updates_test.cpp.
     return options;
@@ -65,20 +64,12 @@ TEST_F(ClientTest, UsesFallbackOnlyWhenThereIsNoAnswer) {
 
 TEST_F(ClientTest, SendsPathAndApiKey) {
   server.respond(200, response(1));
-  Options with_key = options();
-  with_key.base_url += "/";
-  with_key.environment = "a/b c";
-  with_key.api_key = "secret";
-  Client(with_key).initialize();
+  Options slash = options();
+  slash.base_url += "/";
+  Client(slash).initialize();
   const std::string request = server.last_request();
-  EXPECT_EQ(request.rfind(
-                "GET /api/v1/organizations/org/environments/a%2Fb%20c/configuration HTTP/1.1", 0),
-            0u)
-      << request;
-  EXPECT_NE(request.find("Authorization: Bearer secret\r\n"), std::string::npos);
-
-  Client(options()).initialize();
-  EXPECT_EQ(server.last_request().find("Authorization"), std::string::npos);
+  EXPECT_EQ(request.rfind("GET /api/v1/sdk/configuration HTTP/1.1", 0), 0u) << request;
+  EXPECT_NE(request.find("Authorization: Bearer cmk_id_secret\r\n"), std::string::npos);
 }
 
 TEST_F(ClientTest, FailedDownloadKeepsExistingConfiguration) {
@@ -168,11 +159,14 @@ TEST_F(ClientTest, EvaluationsDuringUpdatesSeeOneCompleteVersion) {
 TEST_F(ClientTest, RejectsUnusableOptions) {
   const std::vector<void (*)(Options&)> changes = {
       [](Options& o) { o.base_url.clear(); },
-      [](Options& o) { o.organization_id.clear(); },
-      [](Options& o) { o.environment.clear(); },
       [](Options& o) { o.timeout = std::chrono::milliseconds(0); },
       [](Options& o) { o.reconcile_interval = std::chrono::milliseconds(0); },
-      [](Options& o) { o.api_key = "key\r\nX-Injected: 1"; },
+      [](Options& o) { o.api_key.clear(); },
+      [](Options& o) { o.api_key = "secret"; },
+      [](Options& o) { o.api_key = "cmk_secret"; },
+      [](Options& o) { o.api_key = "cmk_id_"; },
+      [](Options& o) { o.api_key = "cmk_id_secret\r\nX-Injected: 1"; },
+      [](Options& o) { o.api_key = "cmk_../../id_secret"; },
   };
   for (const auto change : changes) {
     Options invalid = options();

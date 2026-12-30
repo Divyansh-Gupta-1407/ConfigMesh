@@ -7,6 +7,7 @@
 #include <thread>
 #include <utility>
 
+#include "api_key.hpp"
 #include "backoff.hpp"
 #include "evaluator.hpp"
 #include "event_stream.hpp"
@@ -19,8 +20,7 @@ namespace {
 
 void validate(const Options& options) {
   if (options.base_url.empty()) throw std::invalid_argument("base_url is required");
-  if (options.organization_id.empty()) throw std::invalid_argument("organization_id is required");
-  if (options.environment.empty()) throw std::invalid_argument("environment is required");
+  detail::api_key_id(options.api_key);
   // libcurl treats zero as "wait forever".
   if (options.timeout.count() <= 0 || options.timeout.count() > INT_MAX) {
     throw std::invalid_argument("timeout must be positive and shorter than 24 days");
@@ -28,18 +28,12 @@ void validate(const Options& options) {
   if (options.reconcile_interval.count() <= 0 || options.reconcile_interval.count() > INT_MAX) {
     throw std::invalid_argument("reconcile_interval must be positive and shorter than 24 days");
   }
-  // A line break here could add extra headers to the request.
-  if (std::any_of(options.api_key.begin(), options.api_key.end(),
-                  [](unsigned char c) { return c <= ' ' || c >= 127; })) {
-    throw std::invalid_argument("api_key contains invalid characters");
-  }
 }
 
-std::string environment_url(const Options& options) {
+std::string sdk_url(const Options& options) {
   std::string base = options.base_url;
   while (!base.empty() && base.back() == '/') base.pop_back();
-  return base + "/api/v1/organizations/" + detail::escape_url_part(options.organization_id) +
-         "/environments/" + detail::escape_url_part(options.environment);
+  return base + "/api/v1/sdk";
 }
 
 // Three missed heartbeats; the backend sends one every 15 seconds.
@@ -78,7 +72,7 @@ class Client::Impl {
  public:
   explicit Impl(Options options)
       : options_(std::move(options)),
-        url_(environment_url(options_)),
+        url_(sdk_url(options_)),
         stream_(url_ + "/events", options_.api_key, options_.timeout, kSilenceLimit) {
     if (!options_.cache_directory.empty()) file_.emplace(options_);
   }

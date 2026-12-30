@@ -20,6 +20,27 @@ class ConflictError(Exception):
     """The request is valid but clashes with the current state."""
 
 
+class UnauthenticatedError(Exception):
+    """There is no valid token. Deliberately does not say why."""
+
+    def __init__(self, message: str = "Log in, or use a valid key") -> None:
+        super().__init__(message)
+
+
+class ForbiddenError(Exception):
+    """The caller is known, but may not do this."""
+
+
+class TooManyAttemptsError(Exception):
+    def __init__(self, retry_after_seconds: int) -> None:
+        super().__init__("Too many attempts. Try again later.")
+        self.retry_after_seconds = retry_after_seconds
+
+
+class EncryptionError(Exception):
+    """A sensitive value cannot be encrypted or decrypted with the configured keys."""
+
+
 class InvalidValueError(Exception):
     """A flag value is unacceptable for its flag."""
 
@@ -30,6 +51,26 @@ class InvalidValueError(Exception):
 
 def _not_found(_: Request, error: Exception) -> Response:
     return JSONResponse({"detail": str(error)}, status_code=404)
+
+
+def _unauthenticated(_: Request, error: Exception) -> Response:
+    headers = {"WWW-Authenticate": "Bearer"}
+    return JSONResponse({"detail": str(error)}, status_code=401, headers=headers)
+
+
+def _forbidden(_: Request, error: Exception) -> Response:
+    return JSONResponse({"detail": str(error)}, status_code=403)
+
+
+def _too_many_attempts(_: Request, error: Exception) -> Response:
+    assert isinstance(error, TooManyAttemptsError)  # noqa: S101
+    headers = {"Retry-After": str(error.retry_after_seconds)}
+    return JSONResponse({"detail": str(error)}, status_code=429, headers=headers)
+
+
+def _encryption_unavailable(_: Request, error: Exception) -> Response:
+    logger.error("Check CONFIGMESH_ENCRYPTION_KEYS: %s", error)
+    return JSONResponse({"detail": "Sensitive values are unavailable"}, status_code=503)
 
 
 def _conflict(_: Request, error: Exception) -> Response:
@@ -61,6 +102,10 @@ def _database_unavailable(_: Request, error: Exception) -> Response:
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(NotFoundError, _not_found)
     app.add_exception_handler(ConflictError, _conflict)
+    app.add_exception_handler(UnauthenticatedError, _unauthenticated)
+    app.add_exception_handler(ForbiddenError, _forbidden)
+    app.add_exception_handler(TooManyAttemptsError, _too_many_attempts)
+    app.add_exception_handler(EncryptionError, _encryption_unavailable)
     app.add_exception_handler(InvalidValueError, _invalid_value)
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(OperationalError, _database_unavailable)

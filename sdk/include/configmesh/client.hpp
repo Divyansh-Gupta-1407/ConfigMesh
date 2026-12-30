@@ -20,12 +20,9 @@ class Error : public std::runtime_error {
 };
 
 struct Options {
+  /// Use https:// outside your own machine: the API key is sent with every request.
   std::string base_url = "http://127.0.0.1:8000";
-  /// Required until API keys identify the organization (Phase 6).
-  std::string organization_id;
-  /// The environment's key, for example "production".
-  std::string environment;
-  /// Sent as a bearer token if set. The backend ignores it until Phase 6.
+  /// Required. Created in ConfigMesh for one environment, which it identifies.
   std::string api_key;
   /// Limit for one complete download.
   std::chrono::milliseconds timeout{5000};

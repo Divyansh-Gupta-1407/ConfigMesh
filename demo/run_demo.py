@@ -1,11 +1,15 @@
 """Demonstrates live updates with the real ConfigMesh backend, which must be running.
 
-Creates a new organization, starts the services, with two instances of the Order Service,
-changes a rollout while orders are placed, and finally rolls back.
+Logs in as a platform administrator and creates a new organization. Then it starts the
+services, with two instances of the Order Service, changes a rollout while orders are
+placed, and finally rolls back.
 """
 
 import argparse
+import getpass
+import os
 import time
+from functools import partial
 from typing import Any
 from uuid import uuid4
 
@@ -17,11 +21,19 @@ FLAG_KEY = "new_payment_gateway"
 USERS = [f"user_{number}" for number in range(1, 101)]
 
 
-def send(method: str, url: str, body: Any = None) -> Any:
-    response = httpx2.request(method, url, json=body, timeout=10)
+def send(method: str, url: str, body: Any = None, headers: dict[str, str] | None = None) -> Any:
+    response = httpx2.request(method, url, json=body, headers=headers, timeout=10)
     if response.is_error:
         raise SystemExit(f"{method} {url} failed: {response.status_code} {response.text}")
     return response.json()
+
+
+def log_in(api: str) -> dict[str, str]:
+    """Return the headers of a platform administrator, who may create an organization."""
+    email = os.environ.get("CONFIGMESH_EMAIL") or input("ConfigMesh email: ")
+    password = os.environ.get("CONFIGMESH_PASSWORD") or getpass.getpass("Password: ")
+    token = send("POST", f"{api}/auth/login", {"email": email, "password": password})["token"]
+    return {"Authorization": f"Bearer {token}"}
 
 
 def wait_for_version(order_urls: list[str], version: int) -> None:
@@ -58,17 +70,21 @@ def main() -> None:
     except httpx2.HTTPError:
         raise SystemExit(f"The ConfigMesh backend is not running at {configmesh_url}") from None
 
-    organizations = f"{configmesh_url}/api/v1/organizations"
-    organization = send("POST", organizations, {"key": f"demo-{uuid4().hex[:8]}", "name": "Demo"})
+    api = f"{configmesh_url}/api/v1"
+    # Only for ConfigMesh. The other services must not see it.
+    manage = partial(send, headers=log_in(api))
+    organizations = f"{api}/organizations"
+    organization = manage("POST", organizations, {"key": f"demo-{uuid4().hex[:8]}", "name": "Demo"})
     base = f"{organizations}/{organization['id']}"
-    send("POST", f"{base}/environments", {"key": "production", "name": "Production"})
-    send("POST", f"{base}/flags", {"key": FLAG_KEY, "name": "New payment gateway"})
+    manage("POST", f"{base}/environments", {"key": "production", "name": "Production"})
+    api_key = manage("POST", f"{base}/environments/production/api-keys", {"name": "Order Service"})
+    manage("POST", f"{base}/flags", {"key": FLAG_KEY, "name": "New payment gateway"})
     flag_url = f"{base}/environments/production/flags/{FLAG_KEY}"
     print(f"Created organization {organization['key']} ({organization['id']})")
 
     order_settings = {
         "ORDER_SERVICE_CONFIGMESH_URL": configmesh_url,
-        "ORDER_SERVICE_CONFIGMESH_ORGANIZATION_ID": organization["id"],
+        "ORDER_SERVICE_CONFIGMESH_API_KEY": api_key["key"],
         "ORDER_SERVICE_USER_SERVICE_URL": "http://127.0.0.1:8001",
         "ORDER_SERVICE_PAYMENT_SERVICE_URL": "http://127.0.0.1:8003",
     }
@@ -82,13 +98,13 @@ def main() -> None:
 
         def change(description: str, **state: Any) -> None:
             print(f"\n{description}")
-            revision = send("GET", flag_url)["revision"]
-            send("PATCH", flag_url, {"expected_revision": revision, **state})
+            revision = manage("GET", flag_url)["revision"]
+            manage("PATCH", flag_url, {"expected_revision": revision, **state})
             wait_for_change()
 
         def wait_for_change() -> None:
             start = time.perf_counter()
-            version = send("GET", f"{base}/environments/production/configuration")["version"]
+            version = manage("GET", f"{base}/environments/production/configuration")["version"]
             wait_for_version(order_urls, version)
             milliseconds = (time.perf_counter() - start) * 1000
             print(f"  Version {version} reached both instances after {milliseconds:.0f} ms")
@@ -101,7 +117,7 @@ def main() -> None:
 
         change("Rollout 20%", rollout_percentage=20)
         twenty = place_orders(order_urls)
-        good_version = send("GET", f"{base}/environments/production/configuration")["version"]
+        good_version = manage("GET", f"{base}/environments/production/configuration")["version"]
         print(f"  Everyone from the 5% group is still included: {five <= twenty}")
 
         beta = {"attribute": "groups", "operator": "contains", "value": "beta"}
@@ -113,9 +129,9 @@ def main() -> None:
         place_orders(order_urls)
 
         print(f"\nRoll back to version {good_version}")
-        current = send("GET", f"{base}/environments/production/configuration")["version"]
+        current = manage("GET", f"{base}/environments/production/configuration")["version"]
         rollback = {"version": good_version, "expected_version": current}
-        send("POST", f"{base}/environments/production/rollback", rollback)
+        manage("POST", f"{base}/environments/production/rollback", rollback)
         wait_for_change()
         restored = place_orders(order_urls)
         print(f"  The same users as before: {restored == twenty}")

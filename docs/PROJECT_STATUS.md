@@ -5,16 +5,15 @@ Last updated: 2026-12-30
 | | |
 |---|---|
 | Current phase | None in progress |
-| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md), [Phase 3](phase-reports/phase-03-report.md), [Phase 4](phase-reports/phase-04-report.md), [Phase 5](phase-reports/phase-05-report.md) |
-| Next phase | Phase 6, **not yet authorized** |
+| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md), [Phase 3](phase-reports/phase-03-report.md), [Phase 4](phase-reports/phase-04-report.md), [Phase 5](phase-reports/phase-05-report.md), [Phase 6](phase-reports/phase-06-report.md) |
+| Next phase | Phase 7, **not yet authorized** |
 
 ## Implementation status
 
-The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The tables for users, memberships, API keys and audit logs exist but are unused. The C++ SDK downloads a configuration and evaluates flags in memory, also from Python, and three demo services use it. Changes reach connected SDKs automatically, usually within a second, through an outbox, Redis and Server-Sent Events. Edits based on outdated data are refused, and an environment can be rolled back to any version. The SDK reconnects by itself and can start from a copy on disk. There is no authentication, dashboard or deployment configuration.
+The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The C++ SDK downloads a configuration and evaluates flags in memory, also from Python, and three demo services use it. Changes reach connected SDKs automatically, usually within a second, through an outbox, Redis and Server-Sent Events. Edits based on outdated data are refused, and an environment can be rolled back to any version. The SDK reconnects by itself and can start from a copy on disk. People log in and have a role in each organization; SDKs use API keys. Every change is recorded in an audit log, and sensitive values are encrypted. There is no dashboard or deployment configuration.
 
 ## Pending phases
 
-6. Security, authentication and RBAC
 7. React management dashboard
 8. Local deployment and containerization
 9. AWS deployment and cloud infrastructure
@@ -33,12 +32,17 @@ The backend API manages organizations, environments and typed feature flags, and
 | D2: `flag_environment_states` holds per-environment state | The same flag can differ between environments |
 | D3: flags carry typed values | Covers dynamic configuration (FR-11) without a second system |
 | D4: flags are archived and their keys never reused | Preserves history |
-| D5: the API is for localhost only until Phase 6 | There is no authentication yet |
 | Configuration changes lock their organization's row | Prevents duplicate version numbers and missed changes |
 | Buckets use MurmurHash3 of `flag_key:user_id`, modulo 100 | Standard, stable and short enough to write identically in C++ |
 | The first matching rule decides, using its own percentage | Predictable, and covers group rollouts and blocking |
 | D6: the SDK takes an optional user | Rollouts and targeting depend on the user |
-| D7: the SDK sends the API key but needs `organization_id` until Phase 6 | The backend cannot check keys yet |
+| D7: the API key alone identifies the SDK's environment | Nothing else to configure, and nothing to mix up |
+| D9: a fifth role, Organization Administrator | Otherwise only the platform's administrators could manage an organization |
+| User management (FR-02) is part of Phase 6 | Login and roles need it |
+| Changes that affect a protected environment need a Release Manager | Separates developers from releases without restricting staging |
+| Sessions in the database, not JWT | Can be ended immediately, without a signing secret |
+| Only Platform Administrators create accounts | Emails are not verified, so others could claim a stranger's address |
+| Sensitive values are never shown to people | Simpler and safer than deciding who may see them |
 | Python uses the C++ SDK through pybind11 | Runs the real SDK inside the application, without a second implementation |
 | The SDK rejects snapshots it does not fully understand | A guess could enable a feature for the wrong users |
 | D10: the version number decides what to synchronize; `flag_key` in events is informational | Versions belong to an environment |
@@ -57,7 +61,7 @@ The backend API manages organizations, environments and typed feature flags, and
 
 | ID | Phase | Issue |
 |---|---|---|
-| D9 | 6 | There is no permission matrix, and Platform Administrator is the only administrative role, so nobody administers a single organization |
+| D11 | 7 | Where the dashboard keeps the session token: in memory, or in a cookie that scripts cannot read, which needs protection against forged requests |
 
 ### Documentation
 
@@ -66,8 +70,7 @@ The backend API manages organizations, environments and typed feature flags, and
 
 ## Known limitations
 
-- The API has no authentication.
-- User management (FR-02) is not assigned to any phase task. Phase 6 is the natural place.
+- HTTPS is not built in. See [Security](architecture/security.md#limits) for this and other security limits.
 - The `/evaluate` endpoint reads the database on every call and is meant for testing only.
 - Rollout percentages are whole numbers.
 - Archived flags cannot be restored, and organizations and environments cannot be deleted.
@@ -82,8 +85,8 @@ The backend API manages organizations, environments and typed feature flags, and
 
 ## Tests performed
 
-- Backend: 287 tests pass, 114 of them against PostgreSQL 17 and Redis 7.4.
-- C++ SDK: 48 tests pass, also with address, undefined behaviour and thread sanitizers.
+- Backend: 333 tests pass, 150 of them against PostgreSQL 17 and Redis 7.4.
+- C++ SDK: 49 tests pass, also with address, undefined behaviour and thread sanitizers.
 - Python module and demo services: 94 tests pass.
 
-See the [Phase 5 report](phase-reports/phase-05-report.md#11-tests-performed).
+See the [Phase 6 report](phase-reports/phase-06-report.md#11-tests-performed).

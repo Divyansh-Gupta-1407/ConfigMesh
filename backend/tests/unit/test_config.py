@@ -16,7 +16,7 @@ def load(env_file: Path | None = None) -> Settings:
 
 @pytest.fixture(autouse=True)
 def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("APP_ENV", "LOG_LEVEL", "DATABASE_URL", "HEARTBEAT_SECONDS"):
+    for name in ("APP_ENV", "LOG_LEVEL", "DATABASE_URL", "HEARTBEAT_SECONDS", "ENCRYPTION_KEYS"):
         monkeypatch.delenv(f"CONFIGMESH_{name}", raising=False)
     monkeypatch.setenv("CONFIGMESH_REDIS_URL", VALID_REDIS_URL)
 
@@ -49,6 +49,8 @@ def test_missing_redis_url_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
         ("DATABASE_URL", "mysql://user:s3cret@localhost/configmesh"),
         ("REDIS_URL", "http://user:s3cret@localhost"),
         ("HEARTBEAT_SECONDS", "60"),
+        ("ENCRYPTION_KEYS", "s3cret"),
+        ("SESSION_HOURS", "0"),
     ],
 )
 def test_invalid_value_is_rejected_without_leaking_it(

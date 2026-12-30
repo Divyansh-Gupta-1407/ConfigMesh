@@ -13,6 +13,7 @@ erDiagram
     environments ||--|{ configuration_versions : "has history"
     organizations ||--o{ memberships : has
     users ||--o{ memberships : has
+    users ||--o{ user_sessions : has
     environments ||--o{ api_keys : has
     environments ||--o{ outbox_events : has
     organizations ||--o{ audit_logs : has
@@ -26,11 +27,13 @@ erDiagram
 | `feature_flags` | What a flag is: key, type and default value | configuration | Yes |
 | `flag_environment_states` | A flag's on/off state, value, percentage and rules in one environment | configuration | Yes |
 | `configuration_versions` | Permanent snapshots of an environment | configuration | Yes |
-| `users`, `memberships`, `api_keys` | People, roles and SDK credentials | identity | Phase 6 |
-| `audit_logs` | Who did what | audit | Phase 6 |
+| `users`, `memberships` | People and their role in each organization | identity | Yes |
+| `user_sessions` | Logins; deleting a row ends one | identity | Yes |
+| `api_keys` | SDK credentials for one environment | identity | Yes |
+| `audit_logs` | Who did what; permanent, like versions | audit | Yes |
 | `outbox_events` | Events that announce new versions; `published_at` is empty until sent | distribution | Yes |
 
-Tables marked with a later phase exist but are empty. That phase may change their columns.
+Passwords, tokens and API keys are stored only as hashes. The values of sensitive flags are encrypted in every table. See [Security](security.md).
 
 ## Flag values
 

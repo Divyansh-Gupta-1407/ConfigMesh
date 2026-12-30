@@ -126,7 +126,7 @@ def payment_url() -> Iterator[str]:
 def environment(configmesh: ConfigMesh, user_url: str, payment_url: str) -> dict[str, str]:
     return {
         "ORDER_SERVICE_CONFIGMESH_URL": configmesh.url,
-        "ORDER_SERVICE_CONFIGMESH_ORGANIZATION_ID": "org",
+        "ORDER_SERVICE_CONFIGMESH_API_KEY": "cmk_id_secret",
         "ORDER_SERVICE_USER_SERVICE_URL": user_url,
         "ORDER_SERVICE_PAYMENT_SERVICE_URL": payment_url,
     }
@@ -180,9 +180,7 @@ def test_orders_need_no_request_and_survive_an_outage(
         wait_for(url, receives_updates=True)
         for number in range(1, 21):
             assert order(url, f"user_{number}")["gateway"] == "new"
-        assert configmesh.downloads == [
-            "/api/v1/organizations/org/environments/production/configuration"
-        ]
+        assert configmesh.downloads == ["/api/v1/sdk/configuration"]
 
         configmesh.stop()
         wait_for(url, receives_updates=False)
