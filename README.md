@@ -2,7 +2,7 @@
 
 ConfigMesh is a distributed feature flag and dynamic configuration management platform. Teams manage flags centrally, and applications evaluate them locally through a C++17 SDK instead of making a network request for every check.
 
-> **Status:** Phase 3 is complete. The backend manages and versions feature flags, and the C++ SDK evaluates them inside applications. Automatic updates, authentication and the dashboard are not built yet. See [Project status](docs/PROJECT_STATUS.md).
+> **Status:** Phase 4 is complete. The backend manages and versions feature flags, and the C++ SDK evaluates them inside applications and receives changes automatically. Authentication and the dashboard are not built yet. See [Project status](docs/PROJECT_STATUS.md).
 
 ## Repository layout
 
@@ -46,12 +46,24 @@ Later, use `docker stop configmesh-postgres` and `docker start configmesh-postgr
 
 ConfigMesh uses host port **5433** so that it does not collide with another PostgreSQL on the default port, 5432.
 
+### Redis
+
+Backend instances use Redis to tell each other about changes. It stores nothing that must be kept:
+
+```bash
+docker run -d --name configmesh-redis -p 127.0.0.1:6380:6379 redis:7.4-alpine
+```
+
+Host port **6380** avoids a collision with another Redis on 6379. If you have a `.env` from before Phase 4, add the `CONFIGMESH_REDIS_URL` line from `.env.example`; the API does not start without it.
+
 ### Run the API
 
 ```bash
 alembic upgrade head
-uvicorn --factory app.main:create_app --reload
+uvicorn --factory app.main:create_app --reload --timeout-graceful-shutdown 3
 ```
+
+The last option matters because connected SDKs keep a request open. Without it, stopping or reloading waits until they disconnect. With it, uvicorn may print a `CancelledError` for each open stream, which is harmless.
 
 Open <http://127.0.0.1:8000/docs> to try the API.
 
@@ -61,21 +73,21 @@ Open <http://127.0.0.1:8000/docs> to try the API.
 
 These are for the backend. The SDK and demo READMEs describe their own.
 
-The integration tests need the database container. They use their own databases, `configmesh_test` and `configmesh_test_migrations`, and only run a connection check against `configmesh`.
+The integration tests need the PostgreSQL and Redis containers. They use their own databases, whose names start with `configmesh_test`, and only run a connection check against `configmesh`.
 
 ```bash
 ruff check .
 ruff format --check .
 mypy
 pytest                         # everything
-pytest -m "not integration"    # without a database
+pytest -m "not integration"    # without PostgreSQL and Redis
 ```
 
 ## Documentation
 
 - [Project brief](docs/project-brief.md)
 - [Functional](docs/requirements/functional-requirements.md) and [non-functional](docs/requirements/non-functional-requirements.md) requirements
-- [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md) and [feature evaluation](docs/architecture/evaluation.md)
+- [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md), [feature evaluation](docs/architecture/evaluation.md) and [configuration distribution](docs/architecture/distribution.md)
 - [C++ SDK](sdk/README.md) and [demo services](demo/README.md)
 - [Development conventions](docs/development/conventions.md)
 - [Phase reports](docs/phase-reports/)

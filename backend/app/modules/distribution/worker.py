@@ -1,0 +1,126 @@
+"""Background work that every backend instance runs beside its API."""
+
+import asyncio
+import logging
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+
+import redis.asyncio
+import redis.asyncio.retry
+from pydantic import ValidationError
+from redis import Redis
+from redis.backoff import NoBackoff
+from redis.exceptions import RedisError
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.core.config import Settings
+from app.modules.configuration.versions import get_latest_version_numbers
+from app.modules.distribution.events import ConfigurationUpdated
+from app.modules.distribution.hub import Hub
+from app.modules.distribution.outbox import BATCH_SIZE, CHANNEL, publish_pending
+
+logger = logging.getLogger(__name__)
+
+MAX_RETRY_SECONDS = 5.0
+
+
+@asynccontextmanager
+async def distribution(
+    settings: Settings, factory: sessionmaker[Session], hub: Hub
+) -> AsyncIterator[None]:
+    """Run the background work until the block ends."""
+    worker = _Worker(settings, factory, hub)
+    tasks = [
+        asyncio.create_task(_keep_running(step))
+        for step in (worker.publish, worker.listen, worker.reconcile)
+    ]
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        worker.close()
+
+
+async def _keep_running(step: Callable[[], Awaitable[None]]) -> None:
+    """Repeat a step forever. A failure delays it but never ends it."""
+    name = step.__name__
+    delay = 0.0
+    while True:
+        try:
+            await step()
+            if delay:
+                logger.info("Distribution step '%s' works again", name)
+            delay = 0.0
+        except Exception as error:
+            if not delay:  # Report an outage once, not at every attempt.
+                expected = isinstance(error, RedisError | OperationalError | OSError)
+                logger.warning(
+                    "Distribution step '%s' failed and will be retried: %s",
+                    *(name, type(error).__name__),
+                    exc_info=None if expected else error,
+                )
+            delay = min(max(delay * 2, 0.25), MAX_RETRY_SECONDS)
+            await asyncio.sleep(delay)
+
+
+class _Worker:
+    def __init__(self, settings: Settings, factory: sessionmaker[Session], hub: Hub) -> None:
+        self._settings = settings
+        self._factory = factory
+        self._hub = hub
+        self._redis = Redis.from_url(str(settings.redis_url), socket_timeout=2)
+
+    def close(self) -> None:
+        self._redis.close()
+
+    async def publish(self) -> None:
+        """Send waiting outbox events to Redis."""
+        sent = await asyncio.to_thread(publish_pending, self._factory, self._redis)
+        if sent < BATCH_SIZE:
+            await asyncio.sleep(self._settings.outbox_poll_seconds)
+
+    async def listen(self) -> None:
+        """Receive events from all instances, this one included, until the connection fails."""
+        # By default the client reconnects silently, which would hide lost messages.
+        client = redis.asyncio.Redis.from_url(
+            str(self._settings.redis_url),
+            retry=redis.asyncio.retry.Retry(NoBackoff(), 0),
+            health_check_interval=10,
+        )
+        async with client, client.pubsub() as pubsub:
+            await pubsub.subscribe(CHANNEL)
+            # Events may have been missed while there was no subscription.
+            await self._check_versions()
+            while True:
+                message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+                if message is not None:
+                    self._receive(message["data"])
+
+    async def reconcile(self) -> None:
+        """Regularly compare with PostgreSQL, in case an event was lost."""
+        await asyncio.sleep(self._settings.reconcile_seconds)
+        await self._check_versions()
+
+    async def _check_versions(self) -> None:
+        environment_ids = self._hub.watched_environments()
+        if not environment_ids:
+            return
+
+        def read() -> dict[uuid.UUID, int]:
+            with self._factory() as session:
+                return get_latest_version_numbers(session, environment_ids)
+
+        for environment_id, version in (await asyncio.to_thread(read)).items():
+            self._hub.announce(environment_id, version)
+
+    def _receive(self, data: bytes) -> None:
+        try:
+            event = ConfigurationUpdated.model_validate_json(data)
+        except ValidationError:
+            logger.warning("Ignored an event that could not be read")
+            return
+        self._hub.announce(event.environment_id, event.version)

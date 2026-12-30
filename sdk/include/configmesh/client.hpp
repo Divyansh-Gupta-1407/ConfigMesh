@@ -29,6 +29,11 @@ struct Options {
   std::string api_key;
   /// Limit for one complete download.
   std::chrono::milliseconds timeout{5000};
+  /// Whether to follow changes in the background after initialize().
+  bool automatic_updates = true;
+  /// How often to compare versions with the backend, in case an announcement was lost.
+  /// Also how soon a lost connection is opened again.
+  std::chrono::milliseconds reconcile_interval{30000};
 };
 
 /// The person or thing a flag is evaluated for.
@@ -64,6 +69,9 @@ struct Evaluation {
 
 /// Holds one environment's configuration in memory. Create one per application
 /// and share it: every method may be called from several threads at once.
+///
+/// With automatic updates, the client owns one thread, which its destructor stops.
+/// Threads do not survive fork(), so create the client after forking.
 class Client {
  public:
   /// Does not use the network. Throws std::invalid_argument for unusable options.
@@ -72,7 +80,8 @@ class Client {
   Client(const Client&) = delete;
   Client& operator=(const Client&) = delete;
 
-  /// Downloads the latest configuration. Call it again to load newer changes.
+  /// Downloads the latest configuration and, on success, starts automatic updates.
+  /// Can be called again at any time to check for changes immediately.
   /// Throws Error on failure and then keeps the configuration it already had.
   void initialize();
 
@@ -90,6 +99,10 @@ class Client {
 
   /// The version in use, or no value if the client is not ready.
   std::optional<int> config_version() const;
+
+  /// Whether the backend is currently announcing changes to this client. If not, the
+  /// client keeps working and finds changes through its regular check.
+  bool receives_updates() const;
 
  private:
   class Impl;

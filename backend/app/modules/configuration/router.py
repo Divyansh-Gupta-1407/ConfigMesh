@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Path
+from fastapi import APIRouter, Header, Path, Response
 
 from app.core.database import SessionDep
 from app.core.schemas import Limit, Offset, Page, PathKey
@@ -139,14 +139,31 @@ def update_flag_state(
 
 
 @router.get(
-    f"{ENVIRONMENT}/configuration", response_model=VersionRead, tags=["configuration versions"]
+    f"{ENVIRONMENT}/configuration",
+    response_model=VersionRead,
+    responses={304: {"description": "The client already has the latest version"}},
+    tags=["configuration versions"],
 )
 def get_configuration(
-    organization_id: uuid.UUID, environment_key: PathKey, session: SessionDep
-) -> ConfigurationVersion:
-    """Return the latest version with its complete snapshot."""
+    organization_id: uuid.UUID,
+    environment_key: PathKey,
+    session: SessionDep,
+    response: Response,
+    if_none_match: Annotated[str | None, Header()] = None,
+) -> ConfigurationVersion | Response:
+    """Return the latest version with its complete snapshot.
+
+    The ETag header is the version number. Sending it back as If-None-Match returns 304
+    without a body if there is nothing newer.
+    """
     environment = service.get_environment(session, organization_id, environment_key)
-    return versions.get_latest_version(session, environment.id)
+    if if_none_match is not None:
+        number = versions.get_latest_version_numbers(session, [environment.id])[environment.id]
+        if f'"{number}"' in if_none_match:
+            return Response(status_code=304, headers={"ETag": f'"{number}"'})
+    latest = versions.get_latest_version(session, environment.id)
+    response.headers["ETag"] = f'"{latest.version}"'
+    return latest
 
 
 @router.get(f"{ENVIRONMENT}/versions", tags=["configuration versions"])

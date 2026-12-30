@@ -1,8 +1,8 @@
 # ConfigMesh SDK
 
-A C++17 library that downloads an environment's configuration once and then evaluates feature flags in memory. Python applications can use the same C++ code through the module in `python/`.
+A C++17 library that keeps an environment's configuration in memory, evaluates feature flags there, and receives changes automatically. Python applications can use the same C++ code through the module in `python/`.
 
-The SDK does not yet update itself: call `initialize()` again to load changes. Automatic updates arrive in Phase 4, and reconnection and a copy on disk in Phase 5.
+Immediate reconnection and a copy on disk arrive in Phase 5.
 
 ## Requirements
 
@@ -61,15 +61,29 @@ int main() {
 
 | Method | Returns |
 |---|---|
-| `initialize()` | Nothing. Downloads the latest configuration; throws `Error` on failure and keeps the previous one |
+| `initialize()` | Nothing. Downloads the latest configuration and starts automatic updates; throws `Error` on failure and keeps the previous one |
 | `is_enabled(flag, user, fallback)` | Whether the user receives the flag |
 | `get_value(flag, user, fallback)` | The user's value, for string, number and JSON flags |
 | `evaluate(flag, user)` | The result with its reason, bucket, percentage, rule and version |
 | `config_version()` | The version in use, if any |
+| `receives_updates()` | Whether the backend is currently announcing changes to this client |
 
 - `user` and `fallback` are optional. A partial rollout needs a user; without one the flag counts as not enabled.
 - The fallback is used only when there is no answer: nothing has been downloaded, or the flag does not exist. A disabled flag *is* an answer.
-- Create one client per application and share it between threads.
+- Create one client per process and share it between threads.
+
+### Automatic updates
+
+After a successful `initialize()`, one background thread keeps a connection to the backend open and downloads each new version. It also compares versions regularly, in case an announcement was lost.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `automatic_updates` | `true` | Set to `false` to load changes only through `initialize()` |
+| `reconcile_interval` | 30 s | Pause between regular checks, and the longest wait before a lost connection is reopened |
+
+- If the first `initialize()` fails, updates do not start. Call it again until it succeeds.
+- Background failures are not reported. The client keeps its configuration and tries again at the next check.
+- Threads do not survive `fork()`. With a server that forks workers, create the client in each worker.
 
 ### Differences from the original sketch
 
@@ -97,13 +111,15 @@ client.initialize()
 client.is_enabled("new_payment_gateway", "user_123", {"country": "IN"})
 ```
 
-A failed download raises `ConfigMeshError`.
+A failed `initialize()` raises `ConfigMeshError`. The update options are `automatic_updates` and `reconcile_interval_seconds`.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    B[ConfigMesh backend] -- "initialize(): one HTTP request" --> P[Check the complete snapshot]
+    B[ConfigMesh backend] -- "new version announced" --> T[Background thread]
+    T -- "older or same version" --> I[Ignore]
+    T -- "newer: download" --> P[Check the complete snapshot]
     P -- valid --> S[(Snapshot in memory)]
     P -- invalid --> X[Error; keep the previous snapshot]
     A[Application] -- is_enabled --> E[Evaluate]
@@ -113,13 +129,16 @@ flowchart LR
 
 - **Nothing partial is used.** A snapshot is checked completely before it replaces the current one. An unknown operator or a newer `schema_version` is an error, not a guess.
 - **Updates do not disturb evaluations.** A snapshot never changes. An update swaps a pointer, and evaluations in progress finish with the snapshot they started with.
+- **Older versions are ignored.** A snapshot is used only if its version is higher than the current one, so late or repeated messages do no harm. See [Configuration Distribution](../docs/architecture/distribution.md).
 - **Same answers everywhere.** The SDK follows the [evaluation specification](../docs/architecture/evaluation.md) and passes the same test cases as the backend.
 
 | File | Role |
 |---|---|
 | `include/configmesh/client.hpp` | The public interface |
-| `src/client.cpp` | Holds the current snapshot |
-| `src/http.cpp` | Downloads with libcurl |
+| `src/client.cpp` | Holds the current snapshot; runs the background thread |
+| `src/event_stream.cpp` | Receives announcements (Server-Sent Events) |
+| `src/http.cpp` | Downloads configurations |
+| `src/curl_support.cpp` | Shared libcurl setup and cleanup |
 | `src/snapshot.cpp` | Reads and checks a snapshot |
 | `src/evaluator.cpp` | Rules and percentages |
 | `src/hashing.cpp` | Buckets |

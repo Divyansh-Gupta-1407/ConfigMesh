@@ -5,9 +5,14 @@ set(BUILD_GMOCK OFF)
 set(INSTALL_GTEST OFF)
 FetchContent_MakeAvailable(googletest)
 
-add_executable(configmesh_tests client_test.cpp evaluation_test.cpp snapshot_test.cpp)
+add_executable(configmesh_tests
+  client_test.cpp
+  evaluation_test.cpp
+  event_stream_test.cpp
+  snapshot_test.cpp
+  updates_test.cpp)
 target_include_directories(configmesh_tests PRIVATE ../src)
-target_link_libraries(configmesh_tests PRIVATE configmesh GTest::gtest_main Threads::Threads)
+target_link_libraries(configmesh_tests PRIVATE configmesh CURL::libcurl GTest::gtest_main Threads::Threads)
 target_compile_options(configmesh_tests PRIVATE -Wall -Wextra)
 set_target_properties(configmesh_tests PROPERTIES CXX_EXTENSIONS OFF)
 # The evaluation test data shared with the Python backend.

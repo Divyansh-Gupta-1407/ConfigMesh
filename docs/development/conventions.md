@@ -24,7 +24,7 @@ Services raise the errors in `app/core/errors.py`, which become HTTP responses t
 ## Database
 
 - One request is one transaction, committed by `SessionDep`. Services call `flush()`, never `commit()`.
-- Code that can change a snapshot must call `lock_organization()` before reading, and `publish_version()` after writing.
+- Code that can change a snapshot must call `lock_organization()` before reading, and `publish_version()` after writing. The latter also records the event that announces the change.
 - Compare JSON values with `canonical_json()`, because Python treats `1` and `True` as equal.
 
 To change the schema, edit the models, then create and review a migration:
@@ -35,6 +35,13 @@ alembic upgrade head
 ```
 
 Autogenerate misses triggers and `CHECK` constraints on existing tables. Never edit a migration that has been committed; add another.
+
+## Distribution
+
+- Never send to Redis from a request. Record an outbox event in the transaction instead.
+- Code that receives a version must ignore it unless it is higher than the current one.
+- `Hub` belongs to the event loop. Call it from `async` code only, and run database access there through `asyncio.to_thread`.
+- A streaming endpoint must not hold a database connection while it waits.
 
 ## Configuration and secrets
 
@@ -54,7 +61,7 @@ Autogenerate misses triggers and `CHECK` constraints on existing tables. Never e
 - Integration tests use the `tenant` fixture, which gives each test its own organization.
 - Name tests after behaviour: `test_missing_database_url_is_rejected`.
 - Cover failure cases as well as success.
-- An unavailable database makes integration tests fail, not skip, so a missing check is never mistaken for a pass.
+- An unavailable database or Redis makes integration tests fail, not skip, so a missing check is never mistaken for a pass.
 
 ## C++
 

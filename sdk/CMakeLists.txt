@@ -18,7 +18,9 @@ FetchContent_MakeAvailable(nlohmann_json)
 
 add_library(configmesh STATIC
   src/client.cpp
+  src/curl_support.cpp
   src/evaluator.cpp
+  src/event_stream.cpp
   src/hashing.cpp
   src/http.cpp
   src/snapshot.cpp)

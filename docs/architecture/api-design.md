@@ -20,6 +20,7 @@ Paths start with `/api/v1/organizations`. `{org}` is an organization's UUID; `{e
 | `GET`, `PATCH /{org}/environments/{env}/flags/{flag}` | Read or change one flag's state |
 | `POST /{org}/environments/{env}/evaluate` | Evaluate a flag for a user and explain the result |
 | `GET /{org}/environments/{env}/configuration` | Latest version with its snapshot; used by the SDK |
+| `GET /{org}/environments/{env}/events` | Announces new versions while the connection stays open; used by the SDK |
 | `GET /{org}/environments/{env}/versions` | Version history, newest first, without snapshots |
 | `GET /{org}/environments/{env}/versions/{number}` | One version with its snapshot |
 
@@ -88,10 +89,31 @@ POST /api/v1/organizations/{org}/environments/production/evaluate
 
 This endpoint is for testing and troubleshooting. It reads the database on every call, so applications should use the [SDK](../../sdk/README.md) instead, which evaluates locally. An unknown flag returns 200 with the reason `FLAG_NOT_FOUND`, as the SDK will. See [Feature Evaluation](evaluation.md) for the rules and reasons.
 
-## Errors
+## Following changes
+
+`GET …/configuration` returns the version number as its `ETag`. Send it back to download only if there is something newer; otherwise the answer is 304 without a body:
+
+```
+If-None-Match: "7"
+```
+
+`GET …/events` is a stream of [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events). It sends the current version immediately, then each newer one, and a comment every 15 seconds to show that the connection works:
+
+```
+event: configuration_updated
+id: 8
+data: {"version": 8}
+
+: heartbeat
+```
+
+A slow client receives only the newest version. Try it with `curl -N`; the page at `/docs` cannot display a response that never ends. See [Configuration Distribution](distribution.md).
+
+## Statuses and errors
 
 | Status | Meaning |
 |---|---|
+| 304 | The client already has the latest configuration |
 | 400 | The body cannot be parsed |
 | 404 | Not found in this organization |
 | 409 | The key is taken, or the flag is archived |

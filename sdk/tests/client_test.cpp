@@ -7,23 +7,10 @@
 #include <vector>
 
 #include "http_server.hpp"
+#include "responses.hpp"
 
 namespace configmesh {
 namespace {
-
-/// A configuration in which every flag's state is tied to the version number.
-std::string response(int version, bool enabled = true) {
-  const auto flag = [&](const Json& value, const Json& default_value) {
-    return Json{{"enabled", enabled},
-                {"value", value},
-                {"default_value", default_value},
-                {"rollout_percentage", 100},
-                {"rules", Json::array()}};
-  };
-  const Json flags = {{"on", flag(true, false)}, {"timeout", flag(version, 30)}};
-  return Json{{"version", version}, {"snapshot", {{"schema_version", 2}, {"flags", flags}}}}
-      .dump();
-}
 
 class ClientTest : public testing::Test {
  protected:
@@ -33,6 +20,7 @@ class ClientTest : public testing::Test {
     options.organization_id = "org";
     options.environment = "production";
     options.timeout = std::chrono::milliseconds(2000);
+    options.automatic_updates = false;  // See updates_test.cpp.
     return options;
   }
 
@@ -129,6 +117,28 @@ TEST_F(ClientTest, InitializeAgainLoadsNewerConfiguration) {
   EXPECT_FALSE(client.is_enabled("on"));
 }
 
+TEST_F(ClientTest, OlderConfigurationNeverReplacesNewer) {
+  server.respond(200, response(5));
+  Client client(options());
+  client.initialize();
+  server.respond(200, response(4, false));
+  client.initialize();
+  EXPECT_EQ(client.config_version(), 5);
+  EXPECT_TRUE(client.is_enabled("on"));
+}
+
+TEST_F(ClientTest, UnchangedConfigurationIsNotDownloadedAgain) {
+  server.respond(200, response(5));
+  Client client(options());
+  client.initialize();
+  EXPECT_EQ(server.last_request().find("If-None-Match"), std::string::npos);
+
+  server.respond(200, "not a configuration");  // Would fail if it were downloaded.
+  server.set_unchanged_version(5);
+  client.initialize();
+  EXPECT_EQ(client.config_version(), 5);
+}
+
 TEST_F(ClientTest, EvaluationsDuringUpdatesSeeOneCompleteVersion) {
   server.respond(200, response(1));
   Client client(options());
@@ -161,6 +171,7 @@ TEST_F(ClientTest, RejectsUnusableOptions) {
       [](Options& o) { o.organization_id.clear(); },
       [](Options& o) { o.environment.clear(); },
       [](Options& o) { o.timeout = std::chrono::milliseconds(0); },
+      [](Options& o) { o.reconcile_interval = std::chrono::milliseconds(0); },
       [](Options& o) { o.api_key = "key\r\nX-Injected: 1"; },
   };
   for (const auto change : changes) {

@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -25,8 +26,10 @@ def snapshot() -> dict[str, Any]:
 
 
 class Handler(BaseHTTPRequestHandler):
+    version = 7
+
     def do_GET(self) -> None:
-        body = json.dumps({"version": 7, "snapshot": snapshot()}).encode()
+        body = json.dumps({"version": self.version, "snapshot": snapshot()}).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -37,7 +40,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def make_client(url: str) -> Client:
-    return Client(base_url=url, organization_id="org", environment="production", timeout_seconds=2)
+    return Client(
+        base_url=url,
+        organization_id="org",
+        environment="production",
+        timeout_seconds=2,
+        automatic_updates=False,
+    )
 
 
 @pytest.fixture(scope="module")
@@ -84,6 +93,8 @@ def test_invalid_arguments_raise_python_errors(client: Client) -> None:
         Client(base_url="http://localhost", organization_id="", environment="production")
     with pytest.raises(ValueError, match="timeout"):
         Client(base_url="x", organization_id="x", environment="x", timeout_seconds=0)
+    with pytest.raises(ValueError, match="reconcile_interval"):
+        Client(base_url="x", organization_id="x", environment="x", reconcile_interval_seconds=-1)
     with pytest.raises(TypeError, match="unsupported type"):
         client.is_enabled("on", "user", {"a": object()})
     with pytest.raises(TypeError, match="keys"):
@@ -101,3 +112,28 @@ def test_download_does_not_block_other_threads() -> None:
     make_client(f"http://127.0.0.1:{server.server_port}").initialize()
     server.shutdown()
     server.server_close()
+
+
+def test_updates_arrive_in_the_background() -> None:
+    """The stand-in has no event stream, so this uses the regular check."""
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    client = Client(
+        base_url=f"http://127.0.0.1:{server.server_port}",
+        organization_id="org",
+        environment="production",
+        reconcile_interval_seconds=0.05,
+    )
+    client.initialize()
+    assert client.receives_updates is False
+    Handler.version = 8
+    try:
+        deadline = time.monotonic() + 5
+        while client.config_version != 8 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert client.config_version == 8
+    finally:
+        Handler.version = 7
+        del client  # Stops the background thread before the server.
+        server.shutdown()
+        server.server_close()

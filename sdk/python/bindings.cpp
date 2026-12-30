@@ -13,6 +13,14 @@ using configmesh::User;
 
 namespace {
 
+std::chrono::milliseconds to_milliseconds(double seconds, const char* name) {
+  // Also rejects NaN. The C++ client checks the exact limits.
+  if (!(seconds > 0 && seconds < 1e6)) {
+    throw py::value_error(std::string(name) + " must be positive");
+  }
+  return std::chrono::milliseconds(static_cast<std::int64_t>(seconds * 1000));
+}
+
 Json to_json(const py::handle& value) {
   // Protects the call stack from a list that contains itself.
   if (Py_EnterRecursiveCall(" while converting a value for ConfigMesh") != 0) {
@@ -93,24 +101,25 @@ PYBIND11_MODULE(_native, module) {
       .def_readonly("rule_key", &Evaluation::rule_key)
       .def_readonly("config_version", &Evaluation::config_version);
 
-  py::class_<Client>(module, "Client")
+  // The destructor waits for the background thread; other Python threads need not.
+  py::class_<Client>(module, "Client", py::release_gil_before_calling_cpp_dtor())
       .def(py::init([](std::string base_url, std::string organization_id, std::string environment,
-                       std::string api_key, double timeout_seconds) {
-             // Also rejects NaN. The C++ client checks the exact limits.
-             if (!(timeout_seconds > 0 && timeout_seconds < 1e6)) {
-               throw py::value_error("timeout_seconds must be positive");
-             }
+                       std::string api_key, double timeout_seconds, bool automatic_updates,
+                       double reconcile_interval_seconds) {
              Options options;
              options.base_url = std::move(base_url);
              options.organization_id = std::move(organization_id);
              options.environment = std::move(environment);
              options.api_key = std::move(api_key);
-             options.timeout =
-                 std::chrono::milliseconds(static_cast<std::int64_t>(timeout_seconds * 1000));
+             options.timeout = to_milliseconds(timeout_seconds, "timeout_seconds");
+             options.automatic_updates = automatic_updates;
+             options.reconcile_interval =
+                 to_milliseconds(reconcile_interval_seconds, "reconcile_interval_seconds");
              return std::make_unique<Client>(std::move(options));
            }),
            py::kw_only(), py::arg("base_url"), py::arg("organization_id"), py::arg("environment"),
-           py::arg("api_key") = "", py::arg("timeout_seconds") = 5.0)
+           py::arg("api_key") = "", py::arg("timeout_seconds") = 5.0,
+           py::arg("automatic_updates") = true, py::arg("reconcile_interval_seconds") = 30.0)
       // Releasing Python's global lock lets other threads work during the download.
       .def("initialize", &Client::initialize, py::call_guard<py::gil_scoped_release>())
       .def(
@@ -139,5 +148,6 @@ PYBIND11_MODULE(_native, module) {
             return self.evaluate(flag_key, make_user(user_id, attributes));
           },
           py::arg("flag_key"), py::arg("user_id") = py::none(), py::arg("attributes") = py::none())
-      .def_property_readonly("config_version", &Client::config_version);
+      .def_property_readonly("config_version", &Client::config_version)
+      .def_property_readonly("receives_updates", &Client::receives_updates);
 }

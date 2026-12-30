@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <vector>
 
 class HttpServer {
  public:
@@ -36,6 +37,7 @@ class HttpServer {
     ::shutdown(socket_, SHUT_RDWR);
     thread_.join();
     ::close(socket_);
+    close_streams();
   }
 
   void respond(int status, std::string body, std::chrono::milliseconds delay = {}) {
@@ -52,6 +54,32 @@ class HttpServer {
     const std::lock_guard<std::mutex> lock(mutex_);
     declared_extra_bytes_ = 100;
   }
+
+  /// The version for which a request with If-None-Match is answered with 304.
+  void set_unchanged_version(int version) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    unchanged_header_ = "If-None-Match: \"" + std::to_string(version) + "\"\r\n";
+  }
+
+  /// Sent when a stream is opened, like the backend does with the current version.
+  void set_stream_greeting(std::string text) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    greeting_ = std::move(text);
+  }
+
+  void send_to_streams(const std::string& text) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    for (const int stream : streams_) ::send(stream, text.data(), text.size(), MSG_NOSIGNAL);
+  }
+
+  void close_streams() {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    for (const int stream : streams_) ::close(stream);
+    streams_.clear();
+  }
+
+  /// How often a stream was opened. These do not count as requests.
+  int stream_count() const { return stream_count_; }
 
   const std::string& url() const { return url_; }
   int request_count() const { return request_count_; }
@@ -72,6 +100,15 @@ class HttpServer {
         if (count <= 0) break;
         request.append(buffer, static_cast<std::size_t>(count));
       }
+      if (request.find("/events HTTP/1.1\r\n") != std::string::npos) {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        const std::string start =
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n" + greeting_;
+        ::send(connection, start.data(), start.size(), MSG_NOSIGNAL);
+        streams_.push_back(connection);
+        ++stream_count_;
+        continue;
+      }
       ++request_count_;
       std::string response;
       std::chrono::milliseconds delay;
@@ -82,6 +119,9 @@ class HttpServer {
         response = "HTTP/1.1 " + std::to_string(status_) + " Status\r\nContent-Length: " +
                    std::to_string(body_.size() + declared_extra_bytes_) +
                    "\r\nConnection: close\r\n\r\n" + body_;
+        if (!unchanged_header_.empty() && request.find(unchanged_header_) != std::string::npos) {
+          response = "HTTP/1.1 304 Not Modified\r\nConnection: close\r\n\r\n";
+        }
       }
       std::this_thread::sleep_for(delay);
       ::send(connection, response.data(), response.size(), MSG_NOSIGNAL);
@@ -99,4 +139,8 @@ class HttpServer {
   std::chrono::milliseconds delay_{0};
   std::size_t declared_extra_bytes_ = 0;
   std::string last_request_;
+  std::string unchanged_header_;
+  std::string greeting_;
+  std::vector<int> streams_;
+  std::atomic<int> stream_count_{0};
 };

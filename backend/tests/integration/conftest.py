@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid7
 
+import httpx2
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -37,7 +38,9 @@ def recreate_database(suffix: str) -> Settings:
         connection.execute(text(f"CREATE DATABASE {quoted}"))
     admin.dispose()
     test_url = url.set(database=name).render_as_string(hide_password=False)
-    return Settings.model_validate({"database_url": test_url})
+    return Settings.model_validate(
+        {"database_url": test_url, "redis_url": str(get_settings().redis_url)}
+    )
 
 
 def alembic_config(settings: Settings) -> Config:
@@ -62,16 +65,17 @@ def engine(settings: Settings) -> Iterator[Engine]:
 
 
 @pytest.fixture(scope="session")
-def client(settings: Settings) -> Iterator[TestClient]:
-    with TestClient(create_app(settings)) as client:
-        yield client
+def client(settings: Settings) -> TestClient:
+    # Without "with TestClient(...)", the background work does not start. Tests can
+    # then examine the outbox without something else emptying it.
+    return TestClient(create_app(settings))
 
 
 @dataclass
 class Tenant:
     """An organization of its own for each test, so tests cannot affect each other."""
 
-    client: TestClient
+    client: httpx2.Client
     id: str
 
     def request(self, method: str, path: str, status: int, json: Any = None) -> Any:
@@ -101,7 +105,7 @@ class Tenant:
         return self.get(f"/environments/{environment}/configuration")
 
 
-def create_tenant(client: TestClient) -> Tenant:
+def create_tenant(client: httpx2.Client) -> Tenant:
     response = client.post(
         "/api/v1/organizations", json={"key": f"org-{uuid7().hex}", "name": "Test"}
     )

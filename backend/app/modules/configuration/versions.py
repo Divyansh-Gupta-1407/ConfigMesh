@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import paginate
@@ -12,10 +12,12 @@ from app.core.errors import NotFoundError
 from app.modules.configuration.models import (
     ChangeType,
     ConfigurationVersion,
+    Environment,
     FeatureFlag,
     FlagEnvironmentState,
 )
 from app.modules.configuration.values import canonical_json
+from app.modules.distribution.outbox import record_configuration_updated
 
 # Lets SDKs detect a snapshot layout they do not understand.
 # Version 2 added rollout_percentage and rules.
@@ -24,28 +26,37 @@ SNAPSHOT_SCHEMA_VERSION = 2
 
 def publish_version(
     session: Session,
-    environment_id: uuid.UUID,
+    environment: Environment,
     change_type: ChangeType,
     flag_key: str | None = None,
 ) -> None:
-    """Save the environment's current state as its next version.
+    """Save the environment's current state as its next version, with its event.
 
     Does nothing if the state equals the latest version. The caller must hold the
     organization lock; otherwise two writers could choose the same number.
     """
     session.flush()
-    snapshot = _build_snapshot(session, environment_id)
-    latest = session.scalar(_versions(environment_id).limit(1))
+    snapshot = _build_snapshot(session, environment.id)
+    latest = session.scalar(_versions(environment.id).limit(1))
     if latest is not None and canonical_json(latest.snapshot) == canonical_json(snapshot):
         return
+    version = latest.version + 1 if latest is not None else 1
     session.add(
         ConfigurationVersion(
-            environment_id=environment_id,
-            version=latest.version + 1 if latest is not None else 1,
+            environment_id=environment.id,
+            version=version,
             snapshot=snapshot,
             change_type=change_type,
             flag_key=flag_key,
         )
+    )
+    record_configuration_updated(
+        session,
+        organization_id=environment.organization_id,
+        environment_id=environment.id,
+        environment=environment.key,
+        flag_key=flag_key,
+        version=version,
     )
     session.flush()
 
@@ -95,6 +106,18 @@ def _versions(environment_id: uuid.UUID) -> Select[ConfigurationVersion]:
 def get_latest_version(session: Session, environment_id: uuid.UUID) -> ConfigurationVersion:
     # Creating an environment publishes version 1, so there is always a latest version.
     return session.scalars(_versions(environment_id).limit(1)).one()
+
+
+def get_latest_version_numbers(
+    session: Session, environment_ids: Sequence[uuid.UUID]
+) -> dict[uuid.UUID, int]:
+    """Return only the numbers, which is much cheaper than loading snapshots."""
+    rows = session.execute(
+        select(ConfigurationVersion.environment_id, func.max(ConfigurationVersion.version))
+        .where(ConfigurationVersion.environment_id.in_(environment_ids))
+        .group_by(ConfigurationVersion.environment_id)
+    )
+    return {environment_id: version for environment_id, version in rows}
 
 
 def get_version(session: Session, environment_id: uuid.UUID, version: int) -> ConfigurationVersion:

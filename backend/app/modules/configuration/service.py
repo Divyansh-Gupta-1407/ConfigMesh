@@ -53,7 +53,7 @@ def create_environment(
         select(FeatureFlag).where(FeatureFlag.organization_id == organization_id)
     ):
         session.add(_initial_state(flag, environment))
-    publish_version(session, environment.id, ChangeType.ENVIRONMENT_CREATED)
+    publish_version(session, environment, ChangeType.ENVIRONMENT_CREATED)
     return environment
 
 
@@ -119,7 +119,7 @@ def create_flag(session: Session, organization_id: uuid.UUID, data: FlagCreate) 
 
     for environment in _all_environments(session, organization_id):
         session.add(_initial_state(flag, environment))
-        publish_version(session, environment.id, ChangeType.FLAG_CREATED, flag.key)
+        publish_version(session, environment, ChangeType.FLAG_CREATED, flag.key)
     return flag
 
 
@@ -166,7 +166,7 @@ def update_flag(
 
     # Creates no version when only the name or description changed.
     for environment in _all_environments(session, organization_id):
-        publish_version(session, environment.id, ChangeType.FLAG_UPDATED, flag.key)
+        publish_version(session, environment, ChangeType.FLAG_UPDATED, flag.key)
     return flag
 
 
@@ -178,7 +178,7 @@ def archive_flag(session: Session, organization_id: uuid.UUID, key: str) -> None
         return
     flag.archived_at = datetime.now(UTC)
     for environment in _all_environments(session, organization_id):
-        publish_version(session, environment.id, ChangeType.FLAG_ARCHIVED, flag.key)
+        publish_version(session, environment, ChangeType.FLAG_ARCHIVED, flag.key)
 
 
 # Flag state in one environment
@@ -219,6 +219,7 @@ def update_flag_state(
     data: FlagStateUpdate,
 ) -> FlagEnvironmentState:
     lock_organization(session, organization_id)
+    environment = get_environment(session, organization_id, environment_key)
     state = get_flag_state(session, organization_id, environment_key, flag_key)
     if data.enabled is not None:
         state.enabled = data.enabled
@@ -229,7 +230,7 @@ def update_flag_state(
         state.rollout_percentage = data.rollout_percentage
     if data.rules is not None:
         _set_json(state, "rules", [rule.model_dump(mode="json") for rule in data.rules])
-    publish_version(session, state.environment_id, ChangeType.FLAG_UPDATED, flag_key)
+    publish_version(session, environment, ChangeType.FLAG_UPDATED, flag_key)
     return state
 
 

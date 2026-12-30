@@ -1,9 +1,11 @@
-"""Demonstrates local evaluation with the real ConfigMesh backend, which must be running.
+"""Demonstrates live updates with the real ConfigMesh backend, which must be running.
 
-Creates a new organization, starts the three services and places orders.
+Creates a new organization, starts the services, with two instances of the Order Service,
+and changes a rollout while orders are placed.
 """
 
 import argparse
+import time
 from typing import Any
 from uuid import uuid4
 
@@ -22,17 +24,29 @@ def send(method: str, url: str, body: Any = None) -> Any:
     return response.json()
 
 
-def place_orders(order_url: str) -> set[str]:
-    """Place one order per user and return the users who got the new gateway."""
-    chosen = set()
-    versions = set()
-    for user_id in USERS:
-        order = send("POST", f"{order_url}/orders", {"user_id": user_id, "amount_cents": 1000})
-        versions.add(order["decision"]["config_version"])
-        if order["gateway"] == "new":
-            chosen.add(user_id)
-    print(f"  {len(chosen):3} of {len(USERS)} users on the new gateway, using version {versions}")
-    return chosen
+def wait_for_version(order_urls: list[str], version: int) -> None:
+    """Wait until every Order Service has loaded a version."""
+    for url in order_urls:
+        deadline = time.monotonic() + 40  # Longer than the regular check of the SDK.
+        while (send("GET", f"{url}/configuration")["config_version"] or 0) < version:
+            if time.monotonic() > deadline:
+                raise SystemExit(f"{url} did not receive version {version}")
+            time.sleep(0.005)
+
+
+def place_orders(order_urls: list[str]) -> set[str]:
+    """Place one order per user at every instance and return who got the new gateway."""
+    chosen: list[set[str]] = []
+    for url in order_urls:
+        orders = [
+            send("POST", f"{url}/orders", {"user_id": user_id, "amount_cents": 1000})
+            for user_id in USERS
+        ]
+        chosen.append({order["user_id"] for order in orders if order["gateway"] == "new"})
+    agree = all(users == chosen[0] for users in chosen)
+    print(f"  {len(chosen[0]):3} of {len(USERS)} users on the new gateway")
+    print(f"  All instances chose the same users: {agree}")
+    return chosen[0]
 
 
 def main() -> None:
@@ -61,23 +75,29 @@ def main() -> None:
     with (
         running("user_service", 8001),
         running("payment_service", 8003),
-        running("order_service", 8002, order_settings) as order_url,
+        running("order_service", 8002, order_settings) as first,
+        running("order_service", 8004, order_settings) as second,
     ):
+        order_urls = [first, second]
 
         def change(description: str, **state: Any) -> None:
             print(f"\n{description}")
             send("PATCH", flag_url, state)
-            send("POST", f"{order_url}/configuration/refresh")
+            start = time.perf_counter()
+            version = send("GET", f"{base}/environments/production/configuration")["version"]
+            wait_for_version(order_urls, version)
+            milliseconds = (time.perf_counter() - start) * 1000
+            print(f"  Version {version} reached both instances after {milliseconds:.0f} ms")
 
         print("\nFlag disabled")
-        place_orders(order_url)
+        place_orders(order_urls)
 
         change("Rollout 5%", enabled=True, rollout_percentage=5)
-        first = place_orders(order_url)
+        five = place_orders(order_urls)
 
         change("Rollout 20%", rollout_percentage=20)
-        second = place_orders(order_url)
-        print(f"  Everyone from the 5% group is still included: {first <= second}")
+        twenty = place_orders(order_urls)
+        print(f"  Everyone from the 5% group is still included: {five <= twenty}")
 
         beta = {"attribute": "groups", "operator": "contains", "value": "beta"}
         change(
@@ -85,16 +105,10 @@ def main() -> None:
             rollout_percentage=0,
             rules=[{"key": "beta-testers", "condition": beta}],
         )
-        place_orders(order_url)
+        place_orders(order_urls)
 
-        print("\nFlag disabled in ConfigMesh, but the Order Service is not refreshed yet")
-        send("PATCH", flag_url, {"enabled": False})
-        place_orders(order_url)
-        print("  It still uses its copy in memory. Phase 4 will deliver changes automatically.")
-
-        print("\nAfter a refresh")
-        send("POST", f"{order_url}/configuration/refresh")
-        place_orders(order_url)
+        change("Flag disabled again", enabled=False)
+        place_orders(order_urls)
 
 
 if __name__ == "__main__":

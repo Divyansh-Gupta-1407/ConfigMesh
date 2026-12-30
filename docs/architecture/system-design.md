@@ -91,9 +91,11 @@ Every successful configuration change must be persisted transactionally with its
 
 Configuration versions must remain immutable.
 
-The implemented schema is described in [Database Design](database-design.md). Outbox events are not written until Phase 4.
+The implemented schema is described in [Database Design](database-design.md). Outbox events are described in [Configuration Distribution](distribution.md).
 
 ## 5. Event Distribution Architecture
+
+This is implemented; [Configuration Distribution](distribution.md) explains how.
 
 The initial implementation will use the following mechanisms:
 
@@ -115,7 +117,7 @@ Notifies connected SDK clients when newer configurations become available.
 
 Allows backend instances and SDK clients to detect missed notifications and retrieve the latest configuration versions.
 
-Kafka may be considered as a future enhancement if durable event streaming becomes necessary.
+Kafka was considered in Phase 4 and not adopted: PostgreSQL already stores events durably, and receivers only need the newest version.
 
 ## 6. C++ SDK Architecture
 
@@ -133,7 +135,7 @@ Its major components will include:
 8. Automatic reconnection.
 9. Last-known-good configuration handling.
 
-Components 1 to 4 are implemented, along with snapshot validation; see the [SDK documentation](../../sdk/README.md). The update listener, synchronization, version validation, reconnection and last-known-good handling belong to Phases 4 and 5.
+Components 1 to 7 are implemented; see the [SDK documentation](../../sdk/README.md). Immediate reconnection and last-known-good handling on disk belong to Phase 5. Until then, a lost connection is reopened at the next regular check.
 
 Python applications use the same C++ code through a pybind11 module.
 
@@ -152,7 +154,7 @@ When a configuration is modified:
 5. A corresponding outbox event is stored in the same transaction.
 6. The Outbox Publisher publishes the pending event.
 7. Redis Pub/Sub notifies connected backend instances.
-8. Backend instances synchronize their configurations.
+8. Backend instances note the new version number. They keep no copy of the configuration.
 9. SSE notifies connected SDK clients.
 10. SDK clients retrieve the latest configuration snapshot.
 11. The SDK validates and atomically applies the snapshot.
@@ -203,7 +205,7 @@ Expected behaviours:
 | Reliable event publishing | Transactional Outbox | Prevent lost events between database updates and publishing |
 | Client notification | SSE | Server-to-client updates |
 | Client evaluation | Local C++ SDK | Avoid network dependency during evaluation |
-| Event streaming | Kafka optional | Introduce only if justified |
+| Event streaming | None | Kafka was not justified; see section 5 |
 
 ## 11. Architecture Constraints
 

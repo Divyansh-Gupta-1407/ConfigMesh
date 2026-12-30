@@ -53,6 +53,7 @@ class Order(BaseModel):
 
 class ConfigurationStatus(BaseModel):
     config_version: int | None
+    receives_updates: bool
 
 
 settings = Settings()
@@ -85,17 +86,10 @@ def health() -> dict[str, str]:
 
 @app.get("/configuration")
 def get_configuration() -> ConfigurationStatus:
-    return ConfigurationStatus(config_version=flags.config_version)
-
-
-@app.post("/configuration/refresh")
-def refresh_configuration() -> ConfigurationStatus:
-    """Load the latest configuration. Phase 4 will make this automatic."""
-    try:
-        flags.initialize()
-    except ConfigMeshError as error:
-        raise HTTPException(503, str(error)) from error
-    return get_configuration()
+    """Show the configuration in use. The SDK updates it in the background."""
+    return ConfigurationStatus(
+        config_version=flags.config_version, receives_updates=flags.receives_updates
+    )
 
 
 @app.post("/orders", status_code=201)

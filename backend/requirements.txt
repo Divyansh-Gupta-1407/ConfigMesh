@@ -46,6 +46,8 @@ python-dotenv==1.2.5
     #   uvicorn
 pyyaml==6.0.5
     # via uvicorn
+redis==8.2.1
+    # via configmesh-backend (pyproject.toml)
 sqlalchemy==2.1.10
     # via
     #   configmesh-backend (pyproject.toml)

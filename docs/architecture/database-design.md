@@ -28,7 +28,7 @@ erDiagram
 | `configuration_versions` | Permanent snapshots of an environment | configuration | Yes |
 | `users`, `memberships`, `api_keys` | People, roles and SDK credentials | identity | Phase 6 |
 | `audit_logs` | Who did what | audit | Phase 6 |
-| `outbox_events` | Events waiting to be published | distribution | Phase 4 |
+| `outbox_events` | Events that announce new versions; `published_at` is empty until sent | distribution | Yes |
 
 Tables marked with a later phase exist but are empty. That phase may change their columns.
 

@@ -7,8 +7,10 @@ switch it off.
 import json
 import socket
 import threading
+import time
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BufferedIOBase
 from typing import Any
 
 import httpx2
@@ -30,18 +32,29 @@ def free_port() -> int:
         return port
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+
 class ConfigMesh:
-    """A stand-in for the backend's configuration endpoint."""
+    """A stand-in for the backend's configuration and event endpoints."""
 
     def __init__(self) -> None:
         self.version = 0
-        self.paths: list[str] = []
+        self.downloads: list[str] = []
         self.body = b""
+        self._changed = threading.Condition()
+        self._stopped = False
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
-                outer.paths.append(self.path)
+                if self.path.endswith("/events"):
+                    self.send_response(200)
+                    self.end_headers()
+                    outer.announce_versions(self.wfile)
+                    return
+                outer.downloads.append(self.path)
                 self.send_response(200)
                 self.send_header("Content-Length", str(len(outer.body)))
                 self.end_headers()
@@ -50,12 +63,11 @@ class ConfigMesh:
             def log_message(self, *args: Any) -> None:
                 pass
 
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self._server = Server(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self._server.server_port}"
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
 
     def publish(self, percentage: int, rules: list[Any] | None = None) -> None:
-        self.version += 1
         flag = {
             "value_type": "boolean",
             "enabled": True,
@@ -65,9 +77,27 @@ class ConfigMesh:
             "rules": rules or [],
         }
         snapshot = {"schema_version": 2, "flags": {"new_payment_gateway": flag}}
-        self.body = json.dumps({"version": self.version, "snapshot": snapshot}).encode()
+        with self._changed:
+            self.version += 1
+            self.body = json.dumps({"version": self.version, "snapshot": snapshot}).encode()
+            self._changed.notify_all()
+
+    def announce_versions(self, output: BufferedIOBase) -> None:
+        sent = 0
+        while True:
+            with self._changed:
+                while not self._stopped and self.version <= sent:
+                    self._changed.wait()
+                if self._stopped:
+                    return
+                sent = self.version
+            data = json.dumps({"version": sent})
+            output.write(f"event: configuration_updated\ndata: {data}\n\n".encode())
 
     def stop(self) -> None:
+        with self._changed:
+            self._stopped = True
+            self._changed.notify_all()
         self._server.shutdown()
         self._server.server_close()
 
@@ -107,6 +137,17 @@ def order(url: str, user_id: str = "user_1") -> Any:
     return response.json()
 
 
+def wait_for(url: str, **expected: Any) -> None:
+    """Wait until the Order Service reports this configuration status."""
+    deadline = time.monotonic() + 5
+    while True:
+        status = httpx2.get(f"{url}/configuration").json()
+        if status.items() >= expected.items():
+            return
+        assert time.monotonic() < deadline, status
+        time.sleep(0.02)
+
+
 def test_flag_decides_the_gateway(configmesh: ConfigMesh, environment: dict[str, str]) -> None:
     configmesh.publish(0, [BETA])
     with running("order_service", free_port(), environment) as url:
@@ -116,11 +157,18 @@ def test_flag_decides_the_gateway(configmesh: ConfigMesh, environment: dict[str,
         assert beta["payment_id"].startswith("new-")
         assert beta["decision"]["reason"] == "TARGETING_RULE"
 
-        configmesh.publish(100)
-        assert order(url)["gateway"] == "legacy", "changes are not loaded until a refresh"
-        refreshed = httpx2.post(f"{url}/configuration/refresh").json()
-        assert refreshed == {"config_version": 2}
-        assert order(url)["gateway"] == "new"
+
+def test_change_reaches_every_instance(configmesh: ConfigMesh, environment: dict[str, str]) -> None:
+    configmesh.publish(0)
+    with (
+        running("order_service", free_port(), environment) as first,
+        running("order_service", free_port(), environment) as second,
+    ):
+        for percentage, gateway in ((100, "new"), (0, "legacy")):
+            configmesh.publish(percentage)
+            for url in (first, second):
+                wait_for(url, config_version=configmesh.version)
+                assert order(url)["gateway"] == gateway
 
 
 def test_orders_need_no_request_and_survive_an_outage(
@@ -128,15 +176,15 @@ def test_orders_need_no_request_and_survive_an_outage(
 ) -> None:
     configmesh.publish(100)
     with running("order_service", free_port(), environment) as url:
+        wait_for(url, receives_updates=True)
         for number in range(1, 21):
             assert order(url, f"user_{number}")["gateway"] == "new"
-        assert configmesh.paths == [
+        assert configmesh.downloads == [
             "/api/v1/organizations/org/environments/production/configuration"
         ]
 
         configmesh.stop()
-        assert order(url)["gateway"] == "new"
-        assert httpx2.post(f"{url}/configuration/refresh").status_code == 503
+        wait_for(url, receives_updates=False)
         assert order(url)["gateway"] == "new"
 
 

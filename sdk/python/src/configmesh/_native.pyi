@@ -20,7 +20,10 @@ class Evaluation:
     def config_version(self) -> int | None: ...
 
 class Client:
-    """Create one per application and share it; it is safe to use from several threads."""
+    """Create one per process and share it; it is safe to use from several threads.
+
+    With automatic updates it owns a background thread, which does not survive a fork.
+    """
 
     def __init__(
         self,
@@ -30,9 +33,14 @@ class Client:
         environment: str,
         api_key: str = "",
         timeout_seconds: float = 5.0,
+        automatic_updates: bool = True,
+        reconcile_interval_seconds: float = 30.0,
     ) -> None: ...
     def initialize(self) -> None:
-        """Download the latest configuration. On failure, keep the current one and raise."""
+        """Download the latest configuration and start automatic updates.
+
+        On failure, keep the current configuration and raise ConfigMeshError.
+        """
 
     def is_enabled(
         self,
@@ -58,3 +66,6 @@ class Client:
     ) -> Evaluation: ...
     @property
     def config_version(self) -> int | None: ...
+    @property
+    def receives_updates(self) -> bool:
+        """Whether the backend is currently announcing changes to this client."""
