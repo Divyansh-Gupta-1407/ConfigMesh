@@ -25,7 +25,7 @@ def test_flag_starts_disabled_and_is_enabled_per_environment(tenant: Tenant) -> 
     assert flag["default_value"] is False
 
     assert tenant.get(STATE.format("new_payment_gateway"))["enabled"] is False
-    updated = tenant.patch(STATE.format("new_payment_gateway"), {"enabled": True})
+    updated = tenant.edit(STATE.format("new_payment_gateway"), {"enabled": True})
     assert updated["enabled"] is True
 
     def enabled_in(environment: str) -> Any:
@@ -39,7 +39,7 @@ def test_flag_starts_disabled_and_is_enabled_per_environment(tenant: Tenant) -> 
 
 def test_typed_flag_carries_a_value_per_environment(tenant: Tenant) -> None:
     tenant.add_flag("payment-timeout", value_type="number", default_value=30)
-    tenant.patch(STATE.format("payment-timeout"), {"enabled": True, "value": 60})
+    tenant.edit(STATE.format("payment-timeout"), {"enabled": True, "value": 60})
     snapshot = tenant.configuration("production")["snapshot"]
     assert snapshot["flags"]["payment-timeout"] == {
         "value_type": "number",
@@ -57,9 +57,9 @@ def test_typed_flag_carries_a_value_per_environment(tenant: Tenant) -> None:
 
 def test_history_keeps_every_version(tenant: Tenant) -> None:
     tenant.add_flag("flag")
-    tenant.patch(STATE.format("flag"), {"enabled": True})
+    tenant.edit(STATE.format("flag"), {"enabled": True})
     before = tenant.get("/environments/production/versions/3")
-    tenant.patch(STATE.format("flag"), {"enabled": False})
+    tenant.edit(STATE.format("flag"), {"enabled": False})
 
     assert tenant.get("/environments/production/versions/3") == before
     page = tenant.get("/environments/production/versions?limit=3")
@@ -78,15 +78,15 @@ def test_history_keeps_every_version(tenant: Tenant) -> None:
 
 def test_changes_without_effect_create_no_version(tenant: Tenant) -> None:
     tenant.add_flag("flag")
-    tenant.patch(STATE.format("flag"), {"enabled": False, "value": True})
-    tenant.patch("/flags/flag", {"name": "New name", "description": "Text"})
+    tenant.edit(STATE.format("flag"), {"enabled": False, "value": True})
+    tenant.edit("/flags/flag", {"name": "New name", "description": "Text"})
     assert tenant.get("/flags/flag")["description"] == "Text"
     assert tenant.configuration("production")["version"] == 2
 
 
 def test_new_default_value_is_published_to_every_environment(tenant: Tenant) -> None:
     tenant.add_flag("limit", value_type="number", default_value=1)
-    tenant.patch("/flags/limit", {"default_value": 2})
+    tenant.edit("/flags/limit", {"default_value": 2})
     for environment in ("development", "production"):
         configuration = tenant.configuration(environment)
         assert configuration["version"] == 3
@@ -96,8 +96,8 @@ def test_new_default_value_is_published_to_every_environment(tenant: Tenant) -> 
 def test_change_from_one_to_true_is_saved(tenant: Tenant) -> None:
     """Python and SQLAlchemy consider {"a": 1} and {"a": True} equal."""
     tenant.add_flag("settings", value_type="json", default_value={"a": 1})
-    tenant.patch(STATE.format("settings"), {"value": {"a": True}})
-    tenant.patch("/flags/settings", {"default_value": {"a": True}})
+    tenant.edit(STATE.format("settings"), {"value": {"a": True}})
+    tenant.edit("/flags/settings", {"default_value": {"a": True}})
     assert tenant.get(STATE.format("settings"))["value"]["a"] is True
     saved = tenant.configuration("production")["snapshot"]["flags"]["settings"]
     assert saved["value"]["a"] is True
@@ -119,8 +119,8 @@ def test_archived_flag_leaves_snapshots_but_keeps_history(tenant: Tenant) -> Non
     assert tenant.get("/flags")["total"] == 0
     assert tenant.get("/flags?include_archived=true")["total"] == 1
     assert tenant.get("/flags/flag")["archived_at"] is not None
-    tenant.patch("/flags/flag", {"name": "x"}, 409)
-    tenant.patch(STATE.format("flag"), {"enabled": True}, 409)
+    tenant.edit("/flags/flag", {"name": "x"}, 409)
+    tenant.edit(STATE.format("flag"), {"enabled": True}, 409)
     tenant.post("/flags", {"key": "flag", "name": "Reused"}, 409)
 
 
@@ -145,13 +145,13 @@ def test_invalid_flag_is_rejected(tenant: Tenant, fields: dict[str, Any]) -> Non
 )
 def test_invalid_state_changes_nothing(tenant: Tenant, body: dict[str, Any]) -> None:
     tenant.add_flag("flag")
-    tenant.patch(STATE.format("flag"), body, 422)
+    tenant.edit(STATE.format("flag"), body, 422)
     assert tenant.configuration("production")["version"] == 2
 
 
 def test_valid_field_is_not_saved_when_another_is_invalid(tenant: Tenant) -> None:
     tenant.add_flag("limit", value_type="number", default_value=1)
-    tenant.patch(STATE.format("limit"), {"enabled": True, "value": "x"}, 422)
+    tenant.edit(STATE.format("limit"), {"enabled": True, "value": "x"}, 422)
     assert tenant.get(STATE.format("limit"))["enabled"] is False
 
 

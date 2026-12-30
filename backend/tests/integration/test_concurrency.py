@@ -28,7 +28,7 @@ def test_simultaneous_updates_lose_no_change_and_skip_no_version(tenant: Tenant)
         tenant.add_flag(key)
 
     def enable(key: str) -> Callable[[], Any]:
-        return lambda: tenant.patch(f"/environments/production/flags/{key}", {"enabled": True})
+        return lambda: tenant.edit(f"/environments/production/flags/{key}", {"enabled": True})
 
     run_together([enable(key) for key in keys])
 

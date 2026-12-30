@@ -9,6 +9,7 @@ add_executable(configmesh_tests
   client_test.cpp
   evaluation_test.cpp
   event_stream_test.cpp
+  recovery_test.cpp
   snapshot_test.cpp
   updates_test.cpp)
 target_include_directories(configmesh_tests PRIVATE ../src)

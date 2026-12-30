@@ -21,6 +21,7 @@ Paths start with `/api/v1/organizations`. `{org}` is an organization's UUID; `{e
 | `POST /{org}/environments/{env}/evaluate` | Evaluate a flag for a user and explain the result |
 | `GET /{org}/environments/{env}/configuration` | Latest version with its snapshot; used by the SDK |
 | `GET /{org}/environments/{env}/events` | Announces new versions while the connection stays open; used by the SDK |
+| `POST /{org}/environments/{env}/rollback` | Restore an earlier version as a new one |
 | `GET /{org}/environments/{env}/versions` | Version history, newest first, without snapshots |
 | `GET /{org}/environments/{env}/versions/{number}` | One version with its snapshot |
 
@@ -30,6 +31,7 @@ Paths start with `/api/v1/organizations`. `{org}` is an organization's UUID; `{e
 
 - **Keys** start with a lowercase letter and contain lowercase letters, digits, `_` and `-`, up to 100 characters. They cannot be changed.
 - **PATCH** changes only the fields sent. `null` and unknown fields are rejected.
+- **Editing a flag or its state** requires `expected_revision`: the `revision` you received when reading it. If it has changed since, the answer is 409. See [Reliability](reliability.md#preventing-lost-edits).
 - **Lists** return `{"items": [...], "total": n}` and accept `limit` (1 to 100, default 50) and `offset`.
 - **DELETE** on a flag archives it. Repeating the request also returns 204.
 - Organizations and environments cannot be deleted.
@@ -41,7 +43,7 @@ POST /api/v1/organizations/{org}/flags
 {"key": "payment-timeout", "name": "Payment timeout", "value_type": "number", "default_value": 30}
 
 PATCH /api/v1/organizations/{org}/environments/production/flags/payment-timeout
-{"enabled": true, "value": 60}
+{"expected_revision": 1, "enabled": true, "value": 60}
 ```
 
 `value_type` defaults to `boolean`. `default_value` is required for every other type. A new flag is disabled in every environment, with a rollout of 100% and no rules, so enabling it reaches everyone.
@@ -51,6 +53,7 @@ To start small, set the percentage when enabling the flag. `rules` replaces the 
 ```json
 PATCH /api/v1/organizations/{org}/environments/production/flags/new_payment_gateway
 {
+  "expected_revision": 1,
   "enabled": true,
   "rollout_percentage": 5,
   "rules": [
@@ -89,6 +92,10 @@ POST /api/v1/organizations/{org}/environments/production/evaluate
 
 This endpoint is for testing and troubleshooting. It reads the database on every call, so applications should use the [SDK](../../sdk/README.md) instead, which evaluates locally. An unknown flag returns 200 with the reason `FLAG_NOT_FOUND`, as the SDK will. See [Feature Evaluation](evaluation.md) for the rules and reasons.
 
+## Rollback
+
+`POST …/rollback` with `{"version": 4, "expected_version": 5}` publishes the flag states of version 4 as a new version. See [Reliability](reliability.md#rollback) for what it does not restore.
+
 ## Following changes
 
 `GET …/configuration` returns the version number as its `ETag`. Send it back to download only if there is something newer; otherwise the answer is 304 without a body:
@@ -116,7 +123,7 @@ A slow client receives only the newest version. Try it with `curl -N`; the page 
 | 304 | The client already has the latest configuration |
 | 400 | The body cannot be parsed |
 | 404 | Not found in this organization |
-| 409 | The key is taken, or the flag is archived |
+| 409 | The key is taken, the flag is archived, or someone else changed the item first |
 | 422 | Validation failed |
 | 503 | The database is unavailable |
 

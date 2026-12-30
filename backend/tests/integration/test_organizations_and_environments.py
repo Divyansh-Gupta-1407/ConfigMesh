@@ -107,8 +107,8 @@ def test_organizations_are_isolated(tenant: Tenant, other_tenant: Tenant) -> Non
 
     assert other_tenant.get("/flags")["items"] == []
     other_tenant.get("/flags/secret-flag", 404)
-    other_tenant.patch("/flags/secret-flag", {"name": "x"}, 404)
-    other_tenant.patch("/environments/production/flags/secret-flag", {"enabled": True}, 404)
+    other_tenant.edit("/flags/secret-flag", {"name": "x"}, 404)
+    other_tenant.edit("/environments/production/flags/secret-flag", {"enabled": True}, 404)
     other_tenant.delete("/flags/secret-flag", 404)
     assert other_tenant.configuration("production")["version"] == 1
 

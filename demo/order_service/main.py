@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     configmesh_url: str = "http://127.0.0.1:8000"
     configmesh_organization_id: str
     configmesh_environment: str = "production"
+    # Where the SDK keeps a copy of the configuration. Empty: nowhere.
+    configmesh_cache_directory: str = ""
 
 
 class OrderRequest(BaseModel):
@@ -62,6 +64,7 @@ flags = Client(
     base_url=settings.configmesh_url,
     organization_id=settings.configmesh_organization_id,
     environment=settings.configmesh_environment,
+    cache_directory=settings.configmesh_cache_directory,
 )
 
 
@@ -70,8 +73,11 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     try:
         flags.initialize()
     except ConfigMeshError as error:
-        # Taking orders matters more than flags: start anyway, on the legacy gateway.
-        logger.warning("Starting without a configuration: %s", error)
+        # Taking orders matters more than flags, so start anyway. Without a saved
+        # configuration, orders use the legacy gateway until the SDK gets one.
+        saved = flags.config_version
+        source = "without a configuration" if saved is None else f"with saved version {saved}"
+        logger.warning("Starting %s: %s", source, error)
     yield
     http.close()
 

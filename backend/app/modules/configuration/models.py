@@ -15,7 +15,14 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base, CreatedAtMixin, IdMixin, TimestampMixin, text_enum
+from app.core.database import (
+    Base,
+    CreatedAtMixin,
+    IdMixin,
+    RevisionMixin,
+    TimestampMixin,
+    text_enum,
+)
 
 
 class ValueType(StrEnum):
@@ -30,6 +37,7 @@ class ChangeType(StrEnum):
     FLAG_CREATED = "flag_created"
     FLAG_UPDATED = "flag_updated"
     FLAG_ARCHIVED = "flag_archived"
+    ROLLED_BACK = "rolled_back"
 
 
 class Environment(IdMixin, TimestampMixin, Base):
@@ -45,7 +53,7 @@ class Environment(IdMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(200))
 
 
-class FeatureFlag(IdMixin, TimestampMixin, Base):
+class FeatureFlag(IdMixin, TimestampMixin, RevisionMixin, Base):
     """What a flag is, across all environments of an organization."""
 
     __tablename__ = "feature_flags"
@@ -65,7 +73,7 @@ class FeatureFlag(IdMixin, TimestampMixin, Base):
     archived_at: Mapped[datetime | None]
 
 
-class FlagEnvironmentState(TimestampMixin, Base):
+class FlagEnvironmentState(TimestampMixin, RevisionMixin, Base):
     """How a flag behaves in one environment."""
 
     __tablename__ = "flag_environment_states"
@@ -104,7 +112,10 @@ class ConfigurationVersion(CreatedAtMixin, Base):
     """
 
     __tablename__ = "configuration_versions"
-    __table_args__ = (CheckConstraint("version > 0", name="version_positive"),)
+    __table_args__ = (
+        CheckConstraint("version > 0", name="version_positive"),
+        CheckConstraint("restored_version < version", name="restored_version_older"),
+    )
 
     environment_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("environments.id"), primary_key=True
@@ -113,3 +124,5 @@ class ConfigurationVersion(CreatedAtMixin, Base):
     snapshot: Mapped[dict[str, Any]] = mapped_column(JSONB)
     change_type: Mapped[ChangeType] = mapped_column(text_enum(ChangeType, "change_type"))
     flag_key: Mapped[str | None] = mapped_column(String(100))
+    # Only for rollbacks: the version whose states were copied.
+    restored_version: Mapped[int | None]

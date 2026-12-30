@@ -23,7 +23,8 @@ add_library(configmesh STATIC
   src/event_stream.cpp
   src/hashing.cpp
   src/http.cpp
-  src/snapshot.cpp)
+  src/snapshot.cpp
+  src/snapshot_file.cpp)
 add_library(configmesh::configmesh ALIAS configmesh)
 target_include_directories(configmesh PUBLIC include PRIVATE src)
 target_link_libraries(configmesh PUBLIC nlohmann_json::nlohmann_json PRIVATE CURL::libcurl Threads::Threads)

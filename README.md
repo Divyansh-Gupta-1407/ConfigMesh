@@ -2,7 +2,7 @@
 
 ConfigMesh is a distributed feature flag and dynamic configuration management platform. Teams manage flags centrally, and applications evaluate them locally through a C++17 SDK instead of making a network request for every check.
 
-> **Status:** Phase 4 is complete. The backend manages and versions feature flags, and the C++ SDK evaluates them inside applications and receives changes automatically. Authentication and the dashboard are not built yet. See [Project status](docs/PROJECT_STATUS.md).
+> **Status:** Phase 5 is complete. The backend manages, versions and rolls back feature flags. The C++ SDK evaluates them inside applications, receives changes automatically and keeps working during outages. Authentication and the dashboard are not built yet. See [Project status](docs/PROJECT_STATUS.md).
 
 ## Repository layout
 
@@ -87,7 +87,7 @@ pytest -m "not integration"    # without PostgreSQL and Redis
 
 - [Project brief](docs/project-brief.md)
 - [Functional](docs/requirements/functional-requirements.md) and [non-functional](docs/requirements/non-functional-requirements.md) requirements
-- [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md), [feature evaluation](docs/architecture/evaluation.md) and [configuration distribution](docs/architecture/distribution.md)
+- [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md), [feature evaluation](docs/architecture/evaluation.md), [configuration distribution](docs/architecture/distribution.md) and [reliability](docs/architecture/reliability.md)
 - [C++ SDK](sdk/README.md) and [demo services](demo/README.md)
 - [Development conventions](docs/development/conventions.md)
 - [Phase reports](docs/phase-reports/)

@@ -1,25 +1,20 @@
 """Two backend instances as real servers, connected only through PostgreSQL and Redis."""
 
 import json
-import threading
-import time
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
-from queue import Empty, Queue
 from typing import Any
 from uuid import uuid4, uuid7
 
 import httpx2
 import pytest
-import uvicorn
 from alembic import command
 from fastapi.testclient import TestClient
 from redis import Redis
 
 from app.core.config import Settings
-from app.main import create_app
 from app.modules.distribution.outbox import CHANNEL
 from tests.integration.conftest import Tenant, alembic_config, create_tenant, recreate_database
+from tests.integration.servers import listening, running
 
 UNREACHABLE = "redis://127.0.0.1:1"
 
@@ -37,26 +32,6 @@ def shared() -> Settings:
             "heartbeat_seconds": 0.2,
         }
     )
-
-
-@contextmanager
-def running(settings: Settings) -> Iterator[str]:
-    config = uvicorn.Config(
-        create_app(settings), port=0, log_level="error", timeout_graceful_shutdown=1
-    )
-    server = uvicorn.Server(config)
-    thread = threading.Thread(target=server.run)
-    thread.start()
-    try:
-        deadline = time.monotonic() + 10
-        while not server.started:
-            assert time.monotonic() < deadline, "the server did not start"
-            time.sleep(0.01)
-        yield f"http://127.0.0.1:{server.servers[0].sockets[0].getsockname()[1]}"
-    finally:
-        server.should_exit = True
-        thread.join(timeout=10)
-        assert not thread.is_alive(), "the server did not stop"
 
 
 @pytest.fixture(scope="module")
@@ -81,53 +56,8 @@ def tenant(first: str) -> Iterator[Tenant]:
         yield tenant
 
 
-class Stream:
-    def __init__(self) -> None:
-        self.versions: Queue[int] = Queue()
-        self.heartbeats: Queue[None] = Queue()
-
-    def next(self, timeout: float = 5) -> int:
-        return self.versions.get(timeout=timeout)
-
-    def expect_nothing(self) -> None:
-        with pytest.raises(Empty):
-            self.versions.get(timeout=0.5)
-
-
-@contextmanager
-def listening(url: str, tenant: Tenant, environment: str = "production") -> Iterator[Stream]:
-    stream = Stream()
-    path = f"{url}/api/v1/organizations/{tenant.id}/environments/{environment}/events"
-    ready = threading.Event()
-    stop = threading.Event()
-
-    def read() -> None:
-        # The server ends open streams when it shuts down.
-        with (
-            suppress(httpx2.RemoteProtocolError),
-            httpx2.stream("GET", path, timeout=10) as response,
-        ):
-            assert response.headers["content-type"].startswith("text/event-stream")
-            ready.set()
-            for line in response.iter_lines():
-                if stop.is_set():
-                    return
-                if line.startswith("data: "):
-                    stream.versions.put(json.loads(line.removeprefix("data: "))["version"])
-                elif line.startswith(":"):
-                    stream.heartbeats.put(None)
-
-    thread = threading.Thread(target=read, daemon=True)
-    thread.start()
-    assert ready.wait(5)
-    try:
-        yield stream
-    finally:
-        stop.set()  # Takes effect at the next heartbeat.
-
-
 def set_percentage(tenant: Tenant, percentage: int) -> None:
-    tenant.patch(
+    tenant.edit(
         "/environments/production/flags/flag", {"enabled": True, "rollout_percentage": percentage}
     )
 

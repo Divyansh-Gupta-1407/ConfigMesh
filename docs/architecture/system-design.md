@@ -135,7 +135,7 @@ Its major components will include:
 8. Automatic reconnection.
 9. Last-known-good configuration handling.
 
-Components 1 to 7 are implemented; see the [SDK documentation](../../sdk/README.md). Immediate reconnection and last-known-good handling on disk belong to Phase 5. Until then, a lost connection is reopened at the next regular check.
+All are implemented; see the [SDK documentation](../../sdk/README.md).
 
 Python applications use the same C++ code through a pybind11 module.
 
@@ -182,7 +182,7 @@ When a configuration is modified:
 
 ## 9. Fault Tolerance
 
-The architecture must support temporary failures without corrupting configuration data.
+The architecture must support temporary failures without corrupting configuration data. [Reliability and Recovery](reliability.md) describes the implementation.
 
 Expected behaviours:
 

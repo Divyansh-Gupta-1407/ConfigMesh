@@ -5,6 +5,7 @@
 #include <thread>
 
 #include "configmesh/client.hpp"
+#include "eventually.hpp"
 #include "http_server.hpp"
 #include "responses.hpp"
 
@@ -13,15 +14,6 @@ namespace {
 
 using std::chrono::milliseconds;
 using Clock = std::chrono::steady_clock;
-
-bool eventually(const std::function<bool()>& condition) {
-  const auto deadline = Clock::now() + milliseconds(5000);
-  while (!condition()) {
-    if (Clock::now() > deadline) return false;
-    std::this_thread::sleep_for(milliseconds(5));
-  }
-  return true;
-}
 
 class UpdatesTest : public testing::Test {
  protected:
@@ -97,8 +89,8 @@ TEST_F(UpdatesTest, RegularCheckFindsChangeWithoutAnnouncement) {
   EXPECT_TRUE(eventually([&] { return client.config_version() == 2; }));
 }
 
-TEST_F(UpdatesTest, LostStreamIsOpenedAgainAtTheRegularCheck) {
-  Client client(options(milliseconds(300)));
+TEST_F(UpdatesTest, LostStreamIsOpenedAgainSoon) {
+  Client client(options());
   client.initialize();
   ASSERT_TRUE(eventually([&] { return client.receives_updates(); }));
   server.close_streams();

@@ -5,16 +5,15 @@ Last updated: 2026-12-30
 | | |
 |---|---|
 | Current phase | None in progress |
-| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md), [Phase 3](phase-reports/phase-03-report.md), [Phase 4](phase-reports/phase-04-report.md) |
-| Next phase | Phase 5, **not yet authorized** |
+| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md), [Phase 3](phase-reports/phase-03-report.md), [Phase 4](phase-reports/phase-04-report.md), [Phase 5](phase-reports/phase-05-report.md) |
+| Next phase | Phase 6, **not yet authorized** |
 
 ## Implementation status
 
-The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The tables for users, memberships, API keys and audit logs exist but are unused. The C++ SDK downloads a configuration and evaluates flags in memory, also from Python, and three demo services use it. Changes reach connected SDKs automatically, usually within a second, through an outbox, Redis and Server-Sent Events. There is no authentication, dashboard or deployment configuration.
+The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The tables for users, memberships, API keys and audit logs exist but are unused. The C++ SDK downloads a configuration and evaluates flags in memory, also from Python, and three demo services use it. Changes reach connected SDKs automatically, usually within a second, through an outbox, Redis and Server-Sent Events. Edits based on outdated data are refused, and an environment can be rolled back to any version. The SDK reconnects by itself and can start from a copy on disk. There is no authentication, dashboard or deployment configuration.
 
 ## Pending phases
 
-5. Reliability, consistency and recovery
 6. Security, authentication and RBAC
 7. React management dashboard
 8. Local deployment and containerization
@@ -46,6 +45,10 @@ The backend API manages organizations, environments and typed feature flags, and
 | Kafka not adopted | PostgreSQL already stores events, and only the newest version matters |
 | The outbox publisher runs inside each API process | No extra service; row locks let instances share the work |
 | SDKs are sent version numbers, not configurations | One way to load a configuration, always from PostgreSQL |
+| D8: the SDK can save its configuration on disk; off unless a directory is given | Applications can restart during an outage. The SDK cannot know a suitable place |
+| The first download replaces the copy on disk, whatever its version | Otherwise a database restored from a backup would never be accepted |
+| Editing a flag requires its `revision` | An optional check would still allow silent overwrites |
+| A rollback restores one environment's flag states and reports other differences | Default values and archiving affect all environments |
 | Synchronous database access | Simpler, and sufficient for a management API |
 
 ## Outstanding issues
@@ -54,7 +57,6 @@ The backend API manages organizations, environments and typed feature flags, and
 
 | ID | Phase | Issue |
 |---|---|---|
-| D8 | 5 | It is not stated whether last-known-good configuration must survive an application restart, which needs a disk copy |
 | D9 | 6 | There is no permission matrix, and Platform Administrator is the only administrative role, so nobody administers a single organization |
 
 ### Documentation
@@ -66,13 +68,13 @@ The backend API manages organizations, environments and typed feature flags, and
 
 - The API has no authentication.
 - User management (FR-02) is not assigned to any phase task. Phase 6 is the natural place.
-- Simultaneous edits to the same flag are both recorded, but the later one wins without a warning until Phase 5.
 - The `/evaluate` endpoint reads the database on every call and is meant for testing only.
 - Rollout percentages are whole numbers.
 - Archived flags cannot be restored, and organizations and environments cannot be deleted.
 - Each version stores a complete snapshot, and old versions are never removed, so storage grows with every change.
-- After losing its connection, the SDK reconnects only at its next regular check, up to 30 seconds later, until Phase 5. It keeps no copy on disk until then.
-- If the SDK's first `initialize()` fails, automatic updates do not start. The demo Order Service then uses the legacy gateway until it is restarted.
+- If PostgreSQL freezes without closing its connections, requests wait until it answers.
+- After PostgreSQL is restored from an older backup, applications must be restarted to accept the lower version numbers.
+- The SDK's copy on disk is not encrypted, and a failure to save it is not reported.
 - Published outbox events are never deleted.
 - The SDK has been tested only on Linux with GCC 15.
 - Building the SDK needs `libcurl4-openssl-dev`. Phase 7 needs Node.js. Neither is installed.
@@ -80,8 +82,8 @@ The backend API manages organizations, environments and typed feature flags, and
 
 ## Tests performed
 
-- Backend: 266 tests pass, 93 of them against PostgreSQL 17 and Redis 7.4.
-- C++ SDK: 33 tests pass, also with address, undefined behaviour and thread sanitizers.
-- Python module and demo services: 91 tests pass.
+- Backend: 287 tests pass, 114 of them against PostgreSQL 17 and Redis 7.4.
+- C++ SDK: 48 tests pass, also with address, undefined behaviour and thread sanitizers.
+- Python module and demo services: 94 tests pass.
 
-See the [Phase 4 report](phase-reports/phase-04-report.md#11-tests-performed).
+See the [Phase 5 report](phase-reports/phase-05-report.md#11-tests-performed).

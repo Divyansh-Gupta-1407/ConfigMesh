@@ -137,3 +137,25 @@ def test_updates_arrive_in_the_background() -> None:
         del client  # Stops the background thread before the server.
         server.shutdown()
         server.server_close()
+
+
+def test_configuration_is_saved_for_the_next_start(tmp_path: Path) -> None:
+    def client(port: int) -> Client:
+        return Client(
+            base_url=f"http://127.0.0.1:{port}",
+            organization_id="org",
+            environment="production",
+            automatic_updates=False,
+            cache_directory=str(tmp_path),
+        )
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    client(server.server_port).initialize()
+    server.shutdown()
+    server.server_close()
+
+    offline = client(1)
+    with pytest.raises(ConfigMeshError):
+        offline.initialize()
+    assert offline.config_version == 7

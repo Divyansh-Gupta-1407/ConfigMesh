@@ -92,6 +92,11 @@ class Tenant:
     def patch(self, path: str, json: Any, status: int = 200) -> Any:
         return self.request("PATCH", path, status, json)
 
+    def edit(self, path: str, json: Any, status: int = 200) -> Any:
+        """Change a flag or its state, based on its latest revision."""
+        current = self.client.get(f"/api/v1/organizations/{self.id}{path}").json()
+        return self.patch(path, {"expected_revision": current.get("revision", 1), **json}, status)
+
     def delete(self, path: str, status: int = 204) -> Any:
         return self.request("DELETE", path, status)
 

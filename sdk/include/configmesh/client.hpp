@@ -32,8 +32,11 @@ struct Options {
   /// Whether to follow changes in the background after initialize().
   bool automatic_updates = true;
   /// How often to compare versions with the backend, in case an announcement was lost.
-  /// Also how soon a lost connection is opened again.
   std::chrono::milliseconds reconcile_interval{30000};
+  /// Where to keep a copy of the last configuration, so that the application can start
+  /// while ConfigMesh is unavailable. Created if missing; may be shared by several
+  /// processes. Empty: no copy is kept.
+  std::string cache_directory;
 };
 
 /// The person or thing a flag is evaluated for.
@@ -74,15 +77,19 @@ struct Evaluation {
 /// Threads do not survive fork(), so create the client after forking.
 class Client {
  public:
-  /// Does not use the network. Throws std::invalid_argument for unusable options.
+  /// Does not use the network. Throws std::invalid_argument for unusable options,
+  /// including a cache_directory that cannot be written.
   explicit Client(Options options);
   ~Client();
   Client(const Client&) = delete;
   Client& operator=(const Client&) = delete;
 
-  /// Downloads the latest configuration and, on success, starts automatic updates.
+  /// Downloads the latest configuration and starts automatic updates.
   /// Can be called again at any time to check for changes immediately.
-  /// Throws Error on failure and then keeps the configuration it already had.
+  ///
+  /// Throws Error if the download fails. The client can still be used: it keeps the
+  /// configuration it had, or loads the copy from cache_directory, and with automatic
+  /// updates it keeps trying in the background.
   void initialize();
 
   /// The methods below use only memory and never wait for the network.

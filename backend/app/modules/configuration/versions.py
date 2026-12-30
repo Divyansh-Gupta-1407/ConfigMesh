@@ -29,6 +29,7 @@ def publish_version(
     environment: Environment,
     change_type: ChangeType,
     flag_key: str | None = None,
+    restored_version: int | None = None,
 ) -> None:
     """Save the environment's current state as its next version, with its event.
 
@@ -48,6 +49,7 @@ def publish_version(
             snapshot=snapshot,
             change_type=change_type,
             flag_key=flag_key,
+            restored_version=restored_version,
         )
     )
     record_configuration_updated(

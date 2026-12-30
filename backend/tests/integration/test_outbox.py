@@ -44,7 +44,7 @@ def test_each_new_version_has_one_event(factory: sessionmaker[Session], tenant: 
     production = tenant.add_environment("production")
     tenant.add_environment("staging")
     tenant.add_flag("flag")
-    tenant.patch("/environments/production/flags/flag", {"enabled": True})
+    tenant.edit("/environments/production/flags/flag", {"enabled": True})
 
     events = pending(factory)
     assert [(event["environment"], event["version"], event["flag_key"]) for event in events] == [
@@ -65,8 +65,8 @@ def test_failed_and_ineffective_changes_have_no_event(
     tenant.add_environment("production")
     tenant.add_flag("flag")
     before = pending(factory)
-    tenant.patch("/environments/production/flags/flag", {"enabled": False})
-    tenant.patch("/environments/production/flags/flag", {"enabled": True, "rules": [{}]}, 422)
+    tenant.edit("/environments/production/flags/flag", {"enabled": False})
+    tenant.edit("/environments/production/flags/flag", {"enabled": True, "rules": [{}]}, 422)
     tenant.post("/flags", {"key": "flag", "name": "Duplicate"}, 409)
     assert pending(factory) == before
 

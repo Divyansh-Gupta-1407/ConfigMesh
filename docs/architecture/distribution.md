@@ -77,11 +77,11 @@ Every receiver applies one rule: **ignore a version that is not higher than the 
 | Redis is down | Changes are still saved; events wait in the outbox | Publishing resumes, retrying at least every 5 seconds; the regular check works meanwhile |
 | A backend loses its Redis connection briefly | Messages in that time are lost, because Redis Pub/Sub stores nothing | A version check after every new subscription |
 | The publisher stops after sending, before saving that it did | The event is sent again | Not needed: duplicates are ignored |
-| An SDK loses its stream | It keeps its configuration | The SDK's regular check, every 30 seconds, which also reopens the stream |
-| A connection breaks silently | The backend sends a heartbeat every 15 seconds; the SDK gives up after 45 seconds without one | The SDK's regular check |
+| An SDK loses its stream | It keeps its configuration | A new connection, usually within seconds, which starts with the current version |
+| A connection breaks silently | The backend sends a heartbeat every 15 seconds; the SDK gives up after 45 seconds without one | A new connection |
 | PostgreSQL is down | Nothing can be changed; SDKs keep their configuration | Publishing and checks resume by themselves |
 
-Immediate reconnection and a copy on disk belong to Phase 5.
+See [Reliability and Recovery](reliability.md) for reconnection and the copy on disk.
 
 ## Timing
 

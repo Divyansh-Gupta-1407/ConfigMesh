@@ -7,10 +7,12 @@
 #include <thread>
 #include <utility>
 
+#include "backoff.hpp"
 #include "evaluator.hpp"
 #include "event_stream.hpp"
 #include "http.hpp"
 #include "snapshot.hpp"
+#include "snapshot_file.hpp"
 
 namespace configmesh {
 namespace {
@@ -77,7 +79,9 @@ class Client::Impl {
   explicit Impl(Options options)
       : options_(std::move(options)),
         url_(environment_url(options_)),
-        stream_(url_ + "/events", options_.api_key, options_.timeout, kSilenceLimit) {}
+        stream_(url_ + "/events", options_.api_key, options_.timeout, kSilenceLimit) {
+    if (!options_.cache_directory.empty()) file_.emplace(options_);
+  }
 
   ~Impl() {
     stopping_ = true;
@@ -87,10 +91,20 @@ class Client::Impl {
 
   void initialize() {
     const std::lock_guard<std::mutex> lock(update_mutex_);
-    update();
-    if (options_.automatic_updates && !updates_.joinable()) {
-      updates_ = std::thread([this] { follow_updates(); });
+    if (!snapshot()) load_copy();
+    // Also after a failed download, so that the client recovers by itself.
+    const auto start_updates = [this] {
+      if (options_.automatic_updates && !updates_.joinable()) {
+        updates_ = std::thread([this, outdated = !downloaded_] { follow_updates(outdated); });
+      }
+    };
+    try {
+      update();
+    } catch (const Error&) {
+      start_updates();
+      throw;
     }
+    start_updates();
   }
 
   std::shared_ptr<const detail::Snapshot> snapshot() const {
@@ -103,59 +117,115 @@ class Client::Impl {
  private:
   using Clock = std::chrono::steady_clock;
 
+  /// Uses the copy on disk, if there is a usable one. Requires update_mutex_.
+  void load_copy() {
+    if (!file_) return;
+    try {
+      if (const auto body = file_->read()) replace_snapshot(detail::parse_snapshot(*body));
+    } catch (const Error&) {
+      // A damaged copy is like none. The next download replaces it.
+    }
+  }
+
   /// Downloads the configuration if there is a newer one. Requires update_mutex_.
   void update() {
-    const auto current = snapshot();
+    // The copy on disk does not count as known: the first download always replaces it.
+    // Otherwise, after PostgreSQL was restored from a backup and version numbers went
+    // back, not even restarting the application would load the new configuration.
+    const auto current = downloaded_ ? snapshot() : nullptr;
     detail::ConfigurationRequest request{url_ + "/configuration", options_.api_key,
                                          options_.timeout, std::nullopt};
     if (current) request.known_version = current->version;
     const auto body = detail::download_configuration(request, stopping_);
     if (!body) return;
 
-    auto snapshot = std::make_shared<const detail::Snapshot>(detail::parse_snapshot(*body));
+    detail::Snapshot snapshot = detail::parse_snapshot(*body);
     // Versions only grow, so a lower number is an outdated answer.
-    if (current && snapshot->version <= current->version) return;
+    if (current && snapshot.version <= current->version) return;
 
-    // Reached only if everything succeeded. Replaces the pointer, not the data, so
-    // evaluations in progress finish with the snapshot they started with.
-    const std::lock_guard<std::mutex> lock(snapshot_mutex_);
-    snapshot_.swap(snapshot);
-  }
-
-  /// The background thread. Failures here are not reported: the client keeps its
-  /// configuration, and the next regular check tries again.
-  void follow_updates() {
-    auto next_check = Clock::now() + options_.reconcile_interval;
-    try_to([this] { stream_.open(); });
-    while (!stopping_) {
-      const auto announced = stream_.wait(
-          std::chrono::ceil<std::chrono::milliseconds>(next_check - Clock::now()));
-      if (stopping_) break;
-      if (!stream_.is_open()) receives_updates_ = false;
-      if (announced) receives_updates_ = stream_.is_open();
-
-      const bool check_is_due = Clock::now() >= next_check;
-      // A new stream starts with the current version, so a change that happened while
-      // there was no stream is noticed here too. Known versions are ignored.
-      if (check_is_due || (announced && *announced > snapshot()->version)) {
-        try_to([this] {
-          const std::lock_guard<std::mutex> lock(update_mutex_);
-          update();
-        });
-      }
-      if (check_is_due) {
-        next_check = Clock::now() + options_.reconcile_interval;
-        try_to([this] { stream_.open(); });
-      }
+    // Reached only if everything succeeded.
+    replace_snapshot(std::move(snapshot));
+    downloaded_ = true;
+    if (file_) {
+      // The configuration is already in use; a full disk must not prevent that.
+      try_to([&] { file_->write(*body); });
     }
   }
 
-  // An exception that leaves a thread would end the whole application.
+  /// Replaces the pointer, not the data, so evaluations in progress finish with the
+  /// snapshot they started with.
+  void replace_snapshot(detail::Snapshot snapshot) {
+    auto replacement = std::make_shared<const detail::Snapshot>(std::move(snapshot));
+    const std::lock_guard<std::mutex> lock(snapshot_mutex_);
+    snapshot_.swap(replacement);
+  }
+
+  /// The background thread. Failures here are not reported: the client keeps its
+  /// configuration and tries again, after a pause that grows with each failure.
+  ///
+  /// `outdated` means that a newer configuration is known, or likely, to exist.
+  void follow_updates(bool outdated) {
+    detail::Backoff backoff;
+    auto next_check = Clock::now() + options_.reconcile_interval;
+    auto next_retry = Clock::now();
+    const auto schedule_retry = [&] {
+      const auto now = Clock::now();
+      // One pause for both problems if the download and the stream fail together.
+      if (next_retry <= now) next_retry = now + backoff.next();
+    };
+    const auto open_stream = [&] {
+      if (!try_to([this] { stream_.open(); })) schedule_retry();
+    };
+
+    if (outdated) schedule_retry();
+    open_stream();
+    while (!stopping_) {
+      const bool was_open = stream_.is_open();
+      const auto wake_at =
+          outdated || !was_open ? std::min(next_check, next_retry) : next_check;
+      const auto announced =
+          stream_.wait(std::chrono::ceil<std::chrono::milliseconds>(wake_at - Clock::now()));
+      if (stopping_) break;
+
+      const bool is_open = stream_.is_open();
+      if (!is_open) receives_updates_ = false;
+      if (announced) receives_updates_ = is_open;
+      if (was_open && !is_open) schedule_retry();
+
+      const auto now = Clock::now();
+      const bool check_is_due = now >= next_check;
+      const bool retry_is_due = now >= next_retry;
+      // A new stream starts with the current version, so a change that happened while
+      // there was no stream is noticed here too. Known versions are ignored.
+      if (announced && !is_current(*announced)) outdated = true;
+
+      if (check_is_due || (outdated && (announced || retry_is_due))) {
+        outdated = !try_to([this] {
+          const std::lock_guard<std::mutex> lock(update_mutex_);
+          update();
+        });
+        if (outdated) schedule_retry();
+      }
+      if (announced && !outdated) backoff.reset();
+      if (check_is_due) next_check = Clock::now() + options_.reconcile_interval;
+      if (check_is_due || retry_is_due) open_stream();  // Does nothing if it is open.
+    }
+  }
+
+  bool is_current(int announced) const {
+    const auto current = snapshot();
+    return current && current->version >= announced;
+  }
+
+  /// Returns whether the action succeeded. An exception that leaves a thread would end
+  /// the whole application.
   template <typename Action>
-  static void try_to(const Action& action) {
+  static bool try_to(const Action& action) {
     try {
       action();
+      return true;
     } catch (const std::exception&) {
+      return false;
     }
   }
 
@@ -163,7 +233,9 @@ class Client::Impl {
   const std::string url_;
   std::atomic<bool> stopping_{false};
   std::atomic<bool> receives_updates_{false};
+  std::optional<detail::SnapshotFile> file_;
   std::mutex update_mutex_;  // One download at a time.
+  bool downloaded_ = false;  // Whether snapshot_ is from the backend. Uses update_mutex_.
   mutable std::mutex snapshot_mutex_;  // Held only while copying or swapping the pointer.
   std::shared_ptr<const detail::Snapshot> snapshot_;
   detail::EventStream stream_;  // Used by the background thread, except for wake().

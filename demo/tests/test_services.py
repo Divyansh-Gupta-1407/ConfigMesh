@@ -11,6 +11,7 @@ import time
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BufferedIOBase
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -39,7 +40,7 @@ class Server(ThreadingHTTPServer):
 class ConfigMesh:
     """A stand-in for the backend's configuration and event endpoints."""
 
-    def __init__(self) -> None:
+    def __init__(self, port: int = 0) -> None:
         self.version = 0
         self.downloads: list[str] = []
         self.body = b""
@@ -63,7 +64,7 @@ class ConfigMesh:
             def log_message(self, *args: Any) -> None:
                 pass
 
-        self._server = Server(("127.0.0.1", 0), Handler)
+        self._server = Server(("127.0.0.1", port), Handler)
         self.url = f"http://127.0.0.1:{self._server.server_port}"
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
 
@@ -139,7 +140,7 @@ def order(url: str, user_id: str = "user_1") -> Any:
 
 def wait_for(url: str, **expected: Any) -> None:
     """Wait until the Order Service reports this configuration status."""
-    deadline = time.monotonic() + 5
+    deadline = time.monotonic() + 15
     while True:
         status = httpx2.get(f"{url}/configuration").json()
         if status.items() >= expected.items():
@@ -194,6 +195,31 @@ def test_starts_on_the_legacy_gateway_without_configmesh(environment: dict[str, 
         result = order(url)
         assert result["gateway"] == "legacy"
         assert result["decision"]["reason"] == "CLIENT_NOT_READY"
+
+
+def test_restart_during_an_outage_uses_the_saved_configuration(
+    configmesh: ConfigMesh, environment: dict[str, str], tmp_path: Path
+) -> None:
+    environment["ORDER_SERVICE_CONFIGMESH_CACHE_DIRECTORY"] = str(tmp_path)
+    configmesh.publish(100)
+    with running("order_service", free_port(), environment) as url:
+        assert order(url)["gateway"] == "new"
+    configmesh.stop()
+    with running("order_service", free_port(), environment) as url:
+        result = order(url)
+        assert (result["gateway"], result["decision"]["config_version"]) == ("new", 1)
+
+
+def test_configmesh_may_start_after_the_order_service(environment: dict[str, str]) -> None:
+    port = free_port()
+    environment["ORDER_SERVICE_CONFIGMESH_URL"] = f"http://127.0.0.1:{port}"
+    with running("order_service", free_port(), environment) as url:
+        assert order(url)["gateway"] == "legacy"
+        configmesh = ConfigMesh(port)
+        configmesh.publish(100)
+        wait_for(url, config_version=1, receives_updates=True)
+        assert order(url)["gateway"] == "new"
+        configmesh.stop()
 
 
 def test_errors_from_other_services(configmesh: ConfigMesh, environment: dict[str, str]) -> None:

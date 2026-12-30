@@ -35,11 +35,14 @@ class Client:
         timeout_seconds: float = 5.0,
         automatic_updates: bool = True,
         reconcile_interval_seconds: float = 30.0,
+        cache_directory: str = "",
     ) -> None: ...
     def initialize(self) -> None:
         """Download the latest configuration and start automatic updates.
 
-        On failure, keep the current configuration and raise ConfigMeshError.
+        Raise ConfigMeshError if the download fails. The client can still be used: it keeps
+        its configuration, or loads the copy from cache_directory, and with automatic
+        updates it keeps trying in the background.
         """
 
     def is_enabled(

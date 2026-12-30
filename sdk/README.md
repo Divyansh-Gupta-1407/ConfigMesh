@@ -1,8 +1,6 @@
 # ConfigMesh SDK
 
-A C++17 library that keeps an environment's configuration in memory, evaluates feature flags there, and receives changes automatically. Python applications can use the same C++ code through the module in `python/`.
-
-Immediate reconnection and a copy on disk arrive in Phase 5.
+A C++17 library that keeps an environment's configuration in memory, evaluates feature flags there, receives changes automatically, and keeps working while the backend is unavailable. Python applications can use the same C++ code through the module in `python/`.
 
 ## Requirements
 
@@ -47,7 +45,7 @@ int main() {
   try {
     client.initialize();
   } catch (const configmesh::Error& error) {
-    std::cerr << error.what() << "\n";  // The client still works and returns fallbacks.
+    std::cerr << error.what() << "\n";  // The client still works; see "During outages".
   }
 
   const configmesh::User user{"user_123", {{"country", "IN"}, {"age", 30}}};
@@ -61,7 +59,7 @@ int main() {
 
 | Method | Returns |
 |---|---|
-| `initialize()` | Nothing. Downloads the latest configuration and starts automatic updates; throws `Error` on failure and keeps the previous one |
+| `initialize()` | Nothing. Downloads the latest configuration and starts automatic updates; throws `Error` if the download fails, but the client remains usable |
 | `is_enabled(flag, user, fallback)` | Whether the user receives the flag |
 | `get_value(flag, user, fallback)` | The user's value, for string, number and JSON flags |
 | `evaluate(flag, user)` | The result with its reason, bucket, percentage, rule and version |
@@ -79,11 +77,18 @@ After a successful `initialize()`, one background thread keeps a connection to t
 | Option | Default | Meaning |
 |---|---|---|
 | `automatic_updates` | `true` | Set to `false` to load changes only through `initialize()` |
-| `reconcile_interval` | 30 s | Pause between regular checks, and the longest wait before a lost connection is reopened |
+| `reconcile_interval` | 30 s | Pause between regular checks |
+| `cache_directory` | none | Where to save a copy of the configuration for the next start |
 
-- If the first `initialize()` fails, updates do not start. Call it again until it succeeds.
-- Background failures are not reported. The client keeps its configuration and tries again at the next check.
+- Background failures are not reported. `receives_updates()` shows whether the client is connected.
 - Threads do not survive `fork()`. With a server that forks workers, create the client in each worker.
+
+### During outages
+
+- **While running:** the client keeps its configuration and reconnects by itself, with pauses that grow from 0.5 to 30 seconds.
+- **At the start:** `initialize()` throws if ConfigMesh cannot be reached. Catch the error and continue: the client then uses the copy in `cache_directory`, or fallback values if there is none, and keeps trying in the background. `config_version()` tells you whether it has a configuration.
+
+The directory is created if needed, and the constructor throws if it cannot be written. See [Reliability and Recovery](../docs/architecture/reliability.md) for details.
 
 ### Differences from the original sketch
 
@@ -111,7 +116,7 @@ client.initialize()
 client.is_enabled("new_payment_gateway", "user_123", {"country": "IN"})
 ```
 
-A failed `initialize()` raises `ConfigMeshError`. The update options are `automatic_updates` and `reconcile_interval_seconds`.
+A failed `initialize()` raises `ConfigMeshError`. The options are `automatic_updates`, `reconcile_interval_seconds` and `cache_directory`.
 
 ## How it works
 
@@ -140,6 +145,8 @@ flowchart LR
 | `src/http.cpp` | Downloads configurations |
 | `src/curl_support.cpp` | Shared libcurl setup and cleanup |
 | `src/snapshot.cpp` | Reads and checks a snapshot |
+| `src/snapshot_file.cpp` | Saves the copy on disk |
+| `src/backoff.hpp` | Pauses between attempts |
 | `src/evaluator.cpp` | Rules and percentages |
 | `src/hashing.cpp` | Buckets |
 | `python/bindings.cpp` | Converts between Python and C++ types |

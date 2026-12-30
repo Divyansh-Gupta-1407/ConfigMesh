@@ -3,7 +3,14 @@
 from typing import Annotated, Self
 
 from fastapi import Path, Query
-from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 # Beyond this, JavaScript numbers and C++ doubles can no longer hold every integer.
 MAX_NUMBER = 2**53 - 1
@@ -40,12 +47,20 @@ class PatchModel(RequestModel):
 
     @model_validator(mode="after")
     def _check_fields(self) -> Self:
-        if not self.model_fields_set:
+        if not self.model_fields_set - {"expected_revision"}:
             raise ValueError("at least one field is required")
         for field in self.model_fields_set:
             if getattr(self, field) is None:
                 raise ValueError(f"{field} must not be null")
         return self
+
+
+class RevisionedPatchModel(PatchModel):
+    """A partial update that is refused if someone else changed the item in between."""
+
+    expected_revision: int = Field(
+        ge=1, description="The `revision` of the item when you read it. A newer one gives 409."
+    )
 
 
 class ResponseModel(BaseModel):

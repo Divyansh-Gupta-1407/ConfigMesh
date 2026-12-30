@@ -4,13 +4,20 @@ import uuid
 from collections.abc import Iterator, Sequence
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, Request
 from psycopg.errors import UniqueViolation
-from sqlalchemy import DateTime, Engine, Enum, MetaData, Select, create_engine, func, select
+from sqlalchemy import DateTime, Engine, Enum, MetaData, Select, create_engine, func, select, text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    declared_attr,
+    mapped_column,
+    sessionmaker,
+)
 
 from app.core.config import Settings
 from app.core.errors import ConflictError
@@ -45,6 +52,19 @@ class TimestampMixin(CreatedAtMixin):
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
 
 
+class RevisionMixin:
+    """Counts the changes of a row, so that an edit based on old data can be refused.
+
+    SQLAlchemy increases the number whenever an UPDATE changes the row.
+    """
+
+    revision: Mapped[int] = mapped_column(server_default=text("1"))
+
+    @declared_attr.directive
+    def __mapper_args__(cls) -> dict[str, Any]:  # noqa: N805
+        return {**Base.__mapper_args__, "version_id_col": cls.revision}
+
+
 def text_enum(enum: type[StrEnum], name: str) -> Enum:
     """Store an enum as text plus a CHECK, which is easier to extend than a native enum."""
     return Enum(
@@ -62,6 +82,9 @@ def create_database_engine(settings: Settings) -> Engine:
         str(settings.database_url),
         pool_pre_ping=True,  # Replace connections that died while idle.
         hide_parameters=True,  # Keep configuration values out of error logs.
+        # Fail instead of waiting for minutes when the server cannot be reached.
+        pool_timeout=10,
+        connect_args={"connect_timeout": 5, "tcp_user_timeout": 10_000},
     )
 
 

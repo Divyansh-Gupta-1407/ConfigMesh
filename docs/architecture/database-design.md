@@ -65,11 +65,11 @@ Each environment has its own sequence: 1, 2, 3 and so on. The primary key is `(e
 
 - `schema_version` describes the layout, so an SDK can recognize a format it does not support. Version 2 added `rollout_percentage` and `rules`; versions saved before that keep layout 1.
 - Archived flags, names and descriptions are left out because evaluation does not need them.
-- `change_type` and `flag_key` record what caused the version.
+- `change_type` and `flag_key` record what caused the version. For a rollback, `restored_version` names the version that was copied.
 - A trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`, so history is safe even from application bugs.
 - A change that leaves the snapshot identical creates no version.
 
-Complete snapshots use more storage than differences would, but any version can be read, and later restored, with a single lookup.
+Complete snapshots use more storage than differences would, but any version can be read or restored with a single lookup.
 
 ## Concurrent changes
 
@@ -82,7 +82,7 @@ Change B: lock (waits) ···················· read v4 ─ writ
 
 The lock covers the organization, not just the environment, because creating a flag affects every environment. It also ensures that a flag and an environment created at the same moment are connected. Reads never wait, and organizations do not block each other. The cost is that configuration changes within one organization run one at a time.
 
-This prevents corrupted history. It does not warn a user that they are replacing someone else's recent change to the same flag; Phase 5 adds that.
+This prevents corrupted history. A separate check prevents lost edits: `feature_flags` and `flag_environment_states` have a `revision` that increases with every change, and an edit must name the one it is based on. See [Reliability](reliability.md#preventing-lost-edits).
 
 ## Tenant isolation
 

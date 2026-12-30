@@ -23,18 +23,26 @@ from app.modules.configuration.models import (
     ValueType,
 )
 from app.modules.configuration.schemas import (
+    DifferenceReason,
     EnvironmentCreate,
     EnvironmentUpdate,
     FlagCreate,
     FlagStateUpdate,
     FlagUpdate,
+    RollbackDifference,
+    RollbackRequest,
+    RollbackResult,
 )
 from app.modules.configuration.values import (
     canonical_json,
     validate_default_value,
     validate_enabled_value,
 )
-from app.modules.configuration.versions import publish_version
+from app.modules.configuration.versions import (
+    get_latest_version_numbers,
+    get_version,
+    publish_version,
+)
 from app.modules.identity.service import get_organization, lock_organization
 
 # Environments
@@ -155,6 +163,7 @@ def update_flag(
 ) -> FeatureFlag:
     lock_organization(session, organization_id)
     flag = _get_active_flag(session, organization_id, key)
+    _check_revision(flag, data.expected_revision)
     if data.name is not None:
         flag.name = data.name
     if data.description is not None:
@@ -221,6 +230,7 @@ def update_flag_state(
     lock_organization(session, organization_id)
     environment = get_environment(session, organization_id, environment_key)
     state = get_flag_state(session, organization_id, environment_key, flag_key)
+    _check_revision(state, data.expected_revision)
     if data.enabled is not None:
         state.enabled = data.enabled
     if data.value is not None:
@@ -234,7 +244,79 @@ def update_flag_state(
     return state
 
 
+# Rollback
+
+
+def roll_back(
+    session: Session, organization_id: uuid.UUID, environment_key: str, data: RollbackRequest
+) -> RollbackResult:
+    """Copy the flag states of an earlier version into a new version.
+
+    Changes only this environment. Default values and archiving affect all environments,
+    so differences there are reported instead.
+    """
+    lock_organization(session, organization_id)
+    environment = get_environment(session, organization_id, environment_key)
+    current = _current_version(session, environment)
+    if current != data.expected_version:
+        raise ConflictError(
+            f"The environment is now at version {current}. Check the change and try again."
+        )
+    saved_flags = get_version(session, environment.id, data.version).snapshot["flags"]
+
+    differences: list[RollbackDifference] = []
+
+    def report(flag: FeatureFlag, reason: DifferenceReason) -> None:
+        differences.append(RollbackDifference(flag_key=flag.key, reason=reason))
+
+    for state in session.scalars(
+        select(FlagEnvironmentState)
+        .join(FlagEnvironmentState.flag)
+        .options(joinedload(FlagEnvironmentState.flag))
+        .where(FlagEnvironmentState.environment_id == environment.id)
+        .order_by(FeatureFlag.key)
+    ):
+        flag = state.flag
+        saved = saved_flags.get(flag.key)
+        if flag.archived_at is not None:
+            if saved is not None:
+                report(flag, DifferenceReason.ARCHIVED)
+            continue
+        if saved is None:
+            # The flag did not exist, so nobody received it. Disabling it has that effect.
+            state.enabled = False
+            report(flag, DifferenceReason.CREATED_LATER)
+            continue
+        state.enabled = saved["enabled"]
+        _set_json(state, "value", saved["value"])
+        # Snapshots of schema version 1 have no percentage or rules.
+        state.rollout_percentage = saved.get("rollout_percentage", 100)
+        _set_json(state, "rules", saved.get("rules", []))
+        if canonical_json(saved["default_value"]) != canonical_json(flag.default_value):
+            report(flag, DifferenceReason.DEFAULT_VALUE_CHANGED)
+
+    publish_version(session, environment, ChangeType.ROLLED_BACK, restored_version=data.version)
+    return RollbackResult(
+        version=_current_version(session, environment),
+        restored_version=data.version,
+        differences=differences,
+    )
+
+
 # Helpers
+
+
+def _current_version(session: Session, environment: Environment) -> int:
+    return get_latest_version_numbers(session, [environment.id])[environment.id]
+
+
+def _check_revision(item: FeatureFlag | FlagEnvironmentState, expected: int) -> None:
+    """Refuse an edit based on old data. Requires the organization lock."""
+    if item.revision != expected:
+        raise ConflictError(
+            f"Someone else changed this flag: it is now at revision {item.revision}, "
+            f"not {expected}. Load it again before editing."
+        )
 
 
 def _set_json(target: FeatureFlag | FlagEnvironmentState, field: str, value: Any) -> None:

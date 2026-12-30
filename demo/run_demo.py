@@ -1,7 +1,7 @@
 """Demonstrates live updates with the real ConfigMesh backend, which must be running.
 
 Creates a new organization, starts the services, with two instances of the Order Service,
-and changes a rollout while orders are placed.
+changes a rollout while orders are placed, and finally rolls back.
 """
 
 import argparse
@@ -82,7 +82,11 @@ def main() -> None:
 
         def change(description: str, **state: Any) -> None:
             print(f"\n{description}")
-            send("PATCH", flag_url, state)
+            revision = send("GET", flag_url)["revision"]
+            send("PATCH", flag_url, {"expected_revision": revision, **state})
+            wait_for_change()
+
+        def wait_for_change() -> None:
             start = time.perf_counter()
             version = send("GET", f"{base}/environments/production/configuration")["version"]
             wait_for_version(order_urls, version)
@@ -97,6 +101,7 @@ def main() -> None:
 
         change("Rollout 20%", rollout_percentage=20)
         twenty = place_orders(order_urls)
+        good_version = send("GET", f"{base}/environments/production/configuration")["version"]
         print(f"  Everyone from the 5% group is still included: {five <= twenty}")
 
         beta = {"attribute": "groups", "operator": "contains", "value": "beta"}
@@ -107,8 +112,13 @@ def main() -> None:
         )
         place_orders(order_urls)
 
-        change("Flag disabled again", enabled=False)
-        place_orders(order_urls)
+        print(f"\nRoll back to version {good_version}")
+        current = send("GET", f"{base}/environments/production/configuration")["version"]
+        rollback = {"version": good_version, "expected_version": current}
+        send("POST", f"{base}/environments/production/rollback", rollback)
+        wait_for_change()
+        restored = place_orders(order_urls)
+        print(f"  The same users as before: {restored == twenty}")
 
 
 if __name__ == "__main__":

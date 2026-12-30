@@ -21,6 +21,8 @@ from app.modules.configuration.schemas import (
     FlagStateRead,
     FlagStateUpdate,
     FlagUpdate,
+    RollbackRequest,
+    RollbackResult,
     VersionRead,
     VersionSummary,
 )
@@ -195,6 +197,17 @@ def get_version(
     return versions.get_version(session, environment.id, version)
 
 
+@router.post(f"{ENVIRONMENT}/rollback", tags=["configuration versions"])
+def roll_back(
+    organization_id: uuid.UUID,
+    environment_key: PathKey,
+    data: RollbackRequest,
+    session: SessionDep,
+) -> RollbackResult:
+    """Restore the flag states of an earlier version by publishing them as a new version."""
+    return service.roll_back(session, organization_id, environment_key, data)
+
+
 def _read_state(state: FlagEnvironmentState) -> FlagStateRead:
     return FlagStateRead(
         flag_key=state.flag.key,
@@ -204,5 +217,6 @@ def _read_state(state: FlagEnvironmentState) -> FlagStateRead:
         default_value=state.flag.default_value,
         rollout_percentage=state.rollout_percentage,
         rules=state.rules,
+        revision=state.revision,
         updated_at=state.updated_at,
     )
