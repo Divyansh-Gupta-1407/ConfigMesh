@@ -14,6 +14,7 @@ from app.core.errors import register_error_handlers
 from app.core.secrets import ValueCipher
 from app.modules.audit.router import router as audit_router
 from app.modules.configuration.router import router as configuration_router
+from app.modules.distribution.connections_router import router as connections_router
 from app.modules.distribution.hub import Hub
 from app.modules.distribution.router import router as distribution_router
 from app.modules.distribution.worker import distribution
@@ -57,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api.include_router(configuration_router)
     api.include_router(rollout_router)
     api.include_router(distribution_router)
+    api.include_router(connections_router)
     api.include_router(audit_router)
     app.include_router(api)
 

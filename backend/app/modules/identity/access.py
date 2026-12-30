@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -55,15 +55,34 @@ class Access:
 _bearer = HTTPBearer(auto_error=False, description="A session token from /auth/login")
 Credentials = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)]
 
+SESSION_COOKIE = "configmesh_session"
+# Browsers send cookies with every request, even one that another website triggers. But
+# a website can add this header only to requests to itself, unless the server allows
+# more (CORS), which this one does not. So the header proves that our dashboard asked.
+DASHBOARD_HEADER = "X-ConfigMesh-Dashboard"
 
-def get_user_session(session: SessionDep, credentials: Credentials) -> UserSession:
-    if credentials is None:
+
+def is_from_dashboard(request: Request) -> bool:
+    return DASHBOARD_HEADER in request.headers
+
+
+def _get_session_token(request: Request, credentials: Credentials) -> str:
+    if credentials is not None:
+        return credentials.credentials
+    token = request.cookies.get(SESSION_COOKIE)
+    if token is None or not is_from_dashboard(request):
         raise UnauthenticatedError
+    return token
+
+
+def get_user_session(
+    session: SessionDep, token: Annotated[str, Depends(_get_session_token)]
+) -> UserSession:
     found = session.scalar(
         select(UserSession)
         .join(UserSession.user)
         .where(
-            UserSession.token_hash == hash_token(credentials.credentials),
+            UserSession.token_hash == hash_token(token),
             UserSession.expires_at > datetime.now(UTC),
             User.disabled_at.is_(None),
         )

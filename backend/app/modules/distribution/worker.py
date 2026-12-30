@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.modules.configuration.versions import get_latest_version_numbers
+from app.modules.distribution.connections import Connection, save_connections
 from app.modules.distribution.events import ConfigurationUpdated
 from app.modules.distribution.hub import Hub
 from app.modules.distribution.outbox import BATCH_SIZE, CHANNEL, publish_pending
@@ -35,7 +36,7 @@ async def distribution(
     worker = _Worker(settings, factory, hub)
     tasks = [
         asyncio.create_task(_keep_running(step))
-        for step in (worker.publish, worker.listen, worker.reconcile)
+        for step in (worker.publish, worker.listen, worker.reconcile, worker.report)
     ]
     try:
         yield
@@ -73,6 +74,7 @@ class _Worker:
         self._settings = settings
         self._factory = factory
         self._hub = hub
+        self._reported: dict[uuid.UUID, Connection] = {}
         self._redis = Redis.from_url(str(settings.redis_url), socket_timeout=2)
 
     def close(self) -> None:
@@ -106,6 +108,23 @@ class _Worker:
         await asyncio.sleep(self._settings.reconcile_seconds)
         await self._check_versions()
         await self._check_api_keys()
+
+    async def report(self) -> None:
+        """Tell the dashboard, through Redis, which SDKs are connected to this instance."""
+        open_now = {
+            subscription.id: Connection(
+                environment_id=environment_id,
+                id=subscription.id,
+                api_key_id=subscription.api_key_id,
+                connected_at=subscription.connected_at,
+                version=subscription.announced_version,
+            )
+            for environment_id, subscription in self._hub.subscriptions()
+        }
+        ended = [item for id_, item in self._reported.items() if id_ not in open_now]
+        await asyncio.to_thread(save_connections, self._redis, list(open_now.values()), ended)
+        self._reported = open_now
+        await asyncio.sleep(self._settings.report_seconds)
 
     async def _check_api_keys(self) -> None:
         api_key_ids = self._hub.api_key_ids()

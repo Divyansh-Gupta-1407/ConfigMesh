@@ -9,7 +9,7 @@ This page explains who can access ConfigMesh, what they may do, and how secrets 
 | A person | A session token (`cms_…`), received after logging in | Everything except `/api/v1/sdk` |
 | An application, through the SDK | An API key (`cmk_…`) | Only `/api/v1/sdk`, and only one environment |
 
-Both are sent as `Authorization: Bearer …`. A stolen API key can therefore read one environment's configuration, but never change anything.
+Both are sent as `Authorization: Bearer …`, except by the [dashboard](#the-dashboards-login). A stolen API key can therefore read one environment's configuration, but never change anything.
 
 ## Roles
 
@@ -59,6 +59,19 @@ The first Platform Administrator is created on the server, with `python -m app.c
 | Accounts created only by Platform Administrators | | Without checking emails, anyone else could claim a stranger's address and wait for another organization to invite it |
 
 Changing or resetting a password and disabling an account end the user's sessions.
+
+## The dashboard's login
+
+A web page has to keep the session token somewhere. Anything that scripts can read could be stolen by a malicious script, so the dashboard logs in with `"cookie": true`. The backend then puts the token into a cookie and leaves it out of the answer.
+
+| Protection | Against |
+|---|---|
+| `HttpOnly` | Scripts reading the token |
+| `SameSite=Strict` | Browsers sending the cookie with requests from other websites |
+| The header `X-ConfigMesh-Dashboard`, without which the cookie is ignored | The same, independently. Another website can add a header only if the server allows it (CORS), which ConfigMesh does not |
+| `Secure`, in staging and production | Sending the cookie without HTTPS |
+
+Never enable CORS for this API without reconsidering this. A malicious script inside the dashboard itself could still act as the user while the page is open.
 
 ## API keys
 

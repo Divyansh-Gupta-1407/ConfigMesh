@@ -1,7 +1,9 @@
 """Two backend instances as real servers, connected only through PostgreSQL and Redis."""
 
 import json
+import time
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4, uuid7
 
@@ -12,6 +14,13 @@ from fastapi.testclient import TestClient
 from redis import Redis
 
 from app.core.config import Settings
+from app.main import create_app
+from app.modules.distribution import connections
+from app.modules.distribution.connections import (
+    Connection,
+    load_connections,
+    save_connections,
+)
 from app.modules.distribution.outbox import CHANNEL
 from tests.integration.conftest import (
     Tenant,
@@ -36,6 +45,7 @@ def shared() -> Settings:
             # Practically never, so that only events can deliver a change.
             "reconcile_seconds": 3600,
             "heartbeat_seconds": 0.2,
+            "report_seconds": 0.1,
         }
     )
 
@@ -181,6 +191,60 @@ def test_revoked_key_ends_open_streams(shared: Settings) -> None:
             assert revoked.ended.wait(5)
             tenant.add_flag("flag")
             assert valid.next() == 2, "other keys keep working"
+
+
+def test_connections_of_all_instances_are_listed(
+    shared: Settings, first: str, second: str, tenant: Tenant
+) -> None:
+    path = "/environments/production/sdk-connections"
+
+    def wait_for(count: int) -> Any:
+        deadline = time.monotonic() + 10
+        while len((result := tenant.get(path))["items"]) != count:
+            assert time.monotonic() < deadline, result
+            time.sleep(0.05)
+        return result
+
+    assert tenant.get(path) == {"latest_version": 2, "items": []}
+    with listening(first, tenant) as near:
+        near.next()
+        with listening(second, tenant) as far:
+            far.next()
+            wait_for(2)
+            set_percentage(tenant, 10)
+            assert (near.next(), far.next()) == (3, 3)
+            deadline = time.monotonic() + 10
+            while {item["announced_version"] for item in wait_for(2)["items"]} != {3}:
+                assert time.monotonic() < deadline
+                time.sleep(0.05)
+        result = wait_for(1)
+        assert result["latest_version"] == 3
+        assert result["items"][0]["api_key_name"] == "Test"
+    wait_for(0)
+
+
+def test_connections_of_a_stopped_instance_disappear(shared: Settings) -> None:
+    environment_id = uuid4()
+    connection = Connection(
+        environment_id=environment_id,
+        id=uuid4(),
+        api_key_id=uuid4(),
+        connected_at=datetime.now(UTC),
+        version=1,
+    )
+    with Redis.from_url(str(shared.redis_url)) as redis, pytest.MonkeyPatch.context() as patch:
+        save_connections(redis, [connection], [])
+        assert load_connections(redis, environment_id) == [connection]
+        patch.setattr(connections, "MAX_AGE", timedelta(0))
+        assert load_connections(redis, environment_id) == []
+        patch.undo()
+        assert load_connections(redis, environment_id) == [], "it was removed"
+
+
+def test_connections_are_unavailable_without_redis(shared: Settings, tenant: Tenant) -> None:
+    settings = shared.model_copy(update={"redis_url": UNREACHABLE})
+    client = TestClient(create_app(settings), headers=administrator_headers(shared))
+    Tenant(client, tenant.id).get("/environments/production/sdk-connections", 503)
 
 
 def test_unchanged_configuration_is_not_sent_again(client: TestClient) -> None:

@@ -5,16 +5,15 @@ Last updated: 2026-12-30
 | | |
 |---|---|
 | Current phase | None in progress |
-| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md), [Phase 3](phase-reports/phase-03-report.md), [Phase 4](phase-reports/phase-04-report.md), [Phase 5](phase-reports/phase-05-report.md), [Phase 6](phase-reports/phase-06-report.md) |
-| Next phase | Phase 7, **not yet authorized** |
+| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md), [Phase 3](phase-reports/phase-03-report.md), [Phase 4](phase-reports/phase-04-report.md), [Phase 5](phase-reports/phase-05-report.md), [Phase 6](phase-reports/phase-06-report.md), [Phase 7](phase-reports/phase-07-report.md) |
+| Next phase | Phase 8, **not yet authorized** |
 
 ## Implementation status
 
-The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The C++ SDK downloads a configuration and evaluates flags in memory, also from Python, and three demo services use it. Changes reach connected SDKs automatically, usually within a second, through an outbox, Redis and Server-Sent Events. Edits based on outdated data are refused, and an environment can be rolled back to any version. The SDK reconnects by itself and can start from a copy on disk. People log in and have a role in each organization; SDKs use API keys. Every change is recorded in an audit log, and sensitive values are encrypted. There is no dashboard or deployment configuration.
+The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The C++ SDK downloads a configuration and evaluates flags in memory, also from Python, and three demo services use it. Changes reach connected SDKs automatically, usually within a second, through an outbox, Redis and Server-Sent Events. Edits based on outdated data are refused, and an environment can be rolled back to any version. The SDK reconnects by itself and can start from a copy on disk. People log in and have a role in each organization; SDKs use API keys. Every change is recorded in an audit log, and sensitive values are encrypted. A web dashboard manages flags, rollouts, targeting rules and environments, and shows the history, audit log and connected SDKs. There is no deployment configuration.
 
 ## Pending phases
 
-7. React management dashboard
 8. Local deployment and containerization
 9. AWS deployment and cloud infrastructure
 10. Testing, optimization and finalization
@@ -53,15 +52,13 @@ The backend API manages organizations, environments and typed feature flags, and
 | The first download replaces the copy on disk, whatever its version | Otherwise a database restored from a backup would never be accepted |
 | Editing a flag requires its `revision` | An optional check would still allow silent overwrites |
 | A rollback restores one environment's flag states and reports other differences | Default values and archiving affect all environments |
+| D11: the dashboard's session token is in a cookie that scripts cannot read | Survives reloading the page, and malicious scripts cannot steal it |
+| Connected SDKs are reported through Redis | Each backend instance knows only its own; the information is worthless after a restart, so PostgreSQL is not needed |
+| The dashboard's API types are generated | Changes to the API show up as type errors |
+| TypeScript 6 rather than 7 | The lint tools do not support version 7 yet |
 | Synchronous database access | Simpler, and sufficient for a management API |
 
 ## Outstanding issues
-
-### Decide in later phases
-
-| ID | Phase | Issue |
-|---|---|---|
-| D11 | 7 | Where the dashboard keeps the session token: in memory, or in a cookie that scripts cannot read, which needs protection against forged requests |
 
 ### Documentation
 
@@ -71,6 +68,8 @@ The backend API manages organizations, environments and typed feature flags, and
 ## Known limitations
 
 - HTTPS is not built in. See [Security](architecture/security.md#limits) for this and other security limits.
+- The dashboard does not manage members, user accounts or API keys, and cannot change your password. Use `/docs` for these.
+- The list of connected SDKs can be some seconds behind, and is unavailable without Redis.
 - The `/evaluate` endpoint reads the database on every call and is meant for testing only.
 - Rollout percentages are whole numbers.
 - Archived flags cannot be restored, and organizations and environments cannot be deleted.
@@ -80,13 +79,14 @@ The backend API manages organizations, environments and typed feature flags, and
 - The SDK's copy on disk is not encrypted, and a failure to save it is not reported.
 - Published outbox events are never deleted.
 - The SDK has been tested only on Linux with GCC 15.
-- Building the SDK needs `libcurl4-openssl-dev`. Phase 7 needs Node.js. Neither is installed.
+- Building the SDK needs `libcurl4-openssl-dev`, and the dashboard needs Node.js 24. Neither is installed.
 - The machine has 3.3 GiB of memory, with about 1.1 GiB available while ForgeFlow is running. The complete container stack may not fit alongside it.
 
 ## Tests performed
 
-- Backend: 333 tests pass, 150 of them against PostgreSQL 17 and Redis 7.4.
-- C++ SDK: 49 tests pass, also with address, undefined behaviour and thread sanitizers.
+- Backend: 339 tests pass, 156 of them against PostgreSQL 17 and Redis 7.4.
+- Dashboard: 43 tests pass, and a complete session in a real browser with the real backend.
+- C++ SDK: 49 tests pass, also with address, undefined behaviour and thread sanitizers (Phase 6; unchanged since).
 - Python module and demo services: 94 tests pass.
 
-See the [Phase 6 report](phase-reports/phase-06-report.md#11-tests-performed).
+See the [Phase 7 report](phase-reports/phase-07-report.md#11-tests-performed).

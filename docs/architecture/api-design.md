@@ -25,6 +25,7 @@ Paths start with `/api/v1/organizations`. `{org}` is an organization's UUID; `{e
 | `POST`, `GET /{org}/members` | Add or list members |
 | `PATCH`, `DELETE /{org}/members/{user}` | Change a role or remove a member |
 | `GET /{org}/audit-log` | What happened, newest first |
+| `GET /{org}/environments/{env}/sdk-connections` | SDKs connected for updates |
 | `POST /{org}/environments/{env}/rollback` | Restore an earlier version as a new one |
 | `GET /{org}/environments/{env}/versions` | Version history, newest first, without snapshots |
 | `GET /{org}/environments/{env}/versions/{number}` | One version with its snapshot |
@@ -33,7 +34,7 @@ These paths start with `/api/v1`:
 
 | Method and path | Purpose | For |
 |---|---|---|
-| `POST /auth/login`, `/auth/logout` | Start or end a session | Everyone |
+| `POST /auth/login`, `/auth/logout` | Start or end a session. `"cookie": true` is for the [dashboard](security.md#the-dashboards-login) | Everyone |
 | `GET /auth/me` | Your account, organizations and permissions | Every user |
 | `POST /auth/password` | Change your password | Every user |
 | `POST /auth/password-setup` | Choose a password with a one-time token | Everyone |
@@ -147,7 +148,7 @@ A slow client receives only the newest version. Try it with `curl -N`; the page 
 | 409 | The key is taken, the flag is archived, or someone else changed the item first |
 | 422 | Validation failed |
 | 429 | Too many login attempts; `Retry-After` says when to continue |
-| 503 | The database is unavailable, or an encryption key is missing |
+| 503 | The database is unavailable, Redis is unavailable (only for SDK connections), or an encryption key is missing |
 
 `detail` is a message, except for 422, where it is a list of problems:
 

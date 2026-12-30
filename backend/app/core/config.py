@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # SDKs give up on a stream after 45 silent seconds, so this must stay well below that.
     heartbeat_seconds: float = Field(default=15, gt=0, le=20)
 
+    # How often to report connected SDKs. Reports are shown for up to 30 seconds.
+    report_seconds: float = Field(default=5, gt=0, le=10)
+
     # How long a login lasts.
     session_hours: float = Field(default=12, gt=0, le=24 * 30)
     # For sensitive flag values, separated by commas. The first key encrypts. Saved

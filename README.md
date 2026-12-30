@@ -2,7 +2,7 @@
 
 ConfigMesh is a distributed feature flag and dynamic configuration management platform. Teams manage flags centrally, and applications evaluate them locally through a C++17 SDK instead of making a network request for every check.
 
-> **Status:** Phase 6 is complete. The backend manages, versions and rolls back feature flags, with login, roles, API keys and an audit log. The C++ SDK evaluates them inside applications, receives changes automatically and keeps working during outages. The dashboard is not built yet. See [Project status](docs/PROJECT_STATUS.md).
+> **Status:** Phase 7 is complete. The backend manages, versions and rolls back feature flags, with login, roles, API keys and an audit log. The C++ SDK evaluates them inside applications, receives changes automatically and keeps working during outages. A web dashboard manages it all. See [Project status](docs/PROJECT_STATUS.md).
 
 ## Repository layout
 
@@ -13,6 +13,7 @@ ConfigMesh is a distributed feature flag and dynamic configuration management pl
 | `backend/app/modules/` | The five backend modules |
 | `backend/migrations/` | Database migrations |
 | `backend/tests/` | Unit and integration tests |
+| `frontend/` | Web dashboard; see its [README](frontend/README.md) |
 | `sdk/` | C++ SDK and its Python module; see its [README](sdk/README.md) |
 | `demo/` | Three demo services that use the SDK; see their [README](demo/README.md) |
 | `spec/` | Evaluation test data shared by all implementations |
@@ -73,13 +74,15 @@ uvicorn --factory app.main:create_app --reload --timeout-graceful-shutdown 3
 
 The last option matters because connected SDKs keep a request open. Without it, stopping or reloading waits until they disconnect. With it, uvicorn may print a `CancelledError` for each open stream, which is harmless.
 
+To use the dashboard, continue with its [README](frontend/README.md).
+
 Open <http://127.0.0.1:8000/docs> to try the API. Log in with `POST /api/v1/auth/login`, choose **Authorize**, and paste the token.
 
 > Connections are not encrypted. Do not make the server reachable from other machines without HTTPS; see [Security](docs/architecture/security.md#limits).
 
 ## Checks
 
-These are for the backend. The SDK and demo READMEs describe their own.
+These are for the backend. The dashboard, SDK and demo READMEs describe their own.
 
 The integration tests need the PostgreSQL and Redis containers. They use their own databases, whose names start with `configmesh_test`, and only run a connection check against `configmesh`.
 
@@ -96,6 +99,6 @@ pytest -m "not integration"    # without PostgreSQL and Redis
 - [Project brief](docs/project-brief.md)
 - [Functional](docs/requirements/functional-requirements.md) and [non-functional](docs/requirements/non-functional-requirements.md) requirements
 - [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md), [feature evaluation](docs/architecture/evaluation.md), [configuration distribution](docs/architecture/distribution.md), [reliability](docs/architecture/reliability.md) and [security](docs/architecture/security.md)
-- [C++ SDK](sdk/README.md) and [demo services](demo/README.md)
+- [Dashboard](frontend/README.md), [C++ SDK](sdk/README.md) and [demo services](demo/README.md)
 - [Development conventions](docs/development/conventions.md)
 - [Phase reports](docs/phase-reports/)

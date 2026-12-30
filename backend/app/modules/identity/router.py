@@ -1,18 +1,23 @@
 import uuid
 from datetime import timedelta
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 
+from app.core.config import AppEnvironment, Settings
 from app.core.database import SessionDep
+from app.core.errors import ForbiddenError
 from app.core.schemas import Limit, Offset, Page
 from app.modules.identity import service, users
 from app.modules.identity.access import (
+    DASHBOARD_HEADER,
     ROLE_PERMISSIONS,
+    SESSION_COOKIE,
     AdministerAccess,
     CurrentUser,
     PlatformAdministrator,
     UserSessionDep,
     ViewAccess,
+    is_from_dashboard,
 )
 from app.modules.identity.models import Membership, Organization, User
 from app.modules.identity.schemas import (
@@ -39,6 +44,8 @@ router = APIRouter()
 
 # Login
 
+COOKIE_PATH = "/api"
+
 
 def _throttle(request: Request, email: str) -> LoginThrottle:
     address = request.client.host if request.client else "unknown"
@@ -46,19 +53,37 @@ def _throttle(request: Request, email: str) -> LoginThrottle:
 
 
 @router.post("/auth/login", tags=["login"])
-def log_in(data: LoginRequest, request: Request, session: SessionDep) -> LoginResult:
+def log_in(
+    data: LoginRequest, request: Request, response: Response, session: SessionDep
+) -> LoginResult:
     """Exchange an email and password for a session token."""
-    lifetime = timedelta(hours=request.app.state.settings.session_hours)
+    if data.cookie and not is_from_dashboard(request):
+        raise ForbiddenError(f"A cookie login needs the header {DASHBOARD_HEADER}")
+    settings: Settings = request.app.state.settings
+    lifetime = timedelta(hours=settings.session_hours)
     token, user_session = users.log_in(
         session, _throttle(request, data.email), data.email, data.password, lifetime
     )
-    return LoginResult(token=token, expires_at=user_session.expires_at)
+    if not data.cookie:
+        return LoginResult(token=token, expires_at=user_session.expires_at)
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=int(lifetime.total_seconds()),
+        path=COOKIE_PATH,
+        httponly=True,
+        samesite="strict",
+        # Local development uses http://, for which browsers would refuse the cookie.
+        secure=settings.app_env in (AppEnvironment.STAGING, AppEnvironment.PRODUCTION),
+    )
+    return LoginResult(token=None, expires_at=user_session.expires_at)
 
 
 @router.post("/auth/logout", status_code=204, tags=["login"])
-def log_out(user_session: UserSessionDep, session: SessionDep) -> None:
+def log_out(user_session: UserSessionDep, response: Response, session: SessionDep) -> None:
     """End this session."""
     users.log_out(session, user_session)
+    response.delete_cookie(SESSION_COOKIE, path=COOKIE_PATH)
 
 
 @router.get("/auth/me", tags=["login"])

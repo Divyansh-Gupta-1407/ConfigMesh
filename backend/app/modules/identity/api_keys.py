@@ -96,6 +96,11 @@ def find_revoked(session: Session, ids: Collection[uuid.UUID]) -> Sequence[uuid.
     ).all()
 
 
+def get_names(session: Session, ids: Collection[uuid.UUID]) -> dict[uuid.UUID, str]:
+    rows = session.execute(select(ApiKey.id, ApiKey.name).where(ApiKey.id.in_(ids)))
+    return {api_key_id: name for api_key_id, name in rows}
+
+
 def _record(
     session: Session, access: Access, action: str, environment: Environment, api_key: ApiKey
 ) -> None:

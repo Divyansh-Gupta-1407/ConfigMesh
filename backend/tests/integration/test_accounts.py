@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, text
 
 from app import cli
-from app.core.config import Settings
+from app.core.config import AppEnvironment, Settings
 from app.main import create_app
 from app.modules.identity import throttle
 from tests.integration.conftest import add_user, bearer
@@ -117,6 +117,54 @@ def test_changing_the_password_ends_other_sessions(anonymous: TestClient, email:
     assert (me(anonymous, mine), me(anonymous, other)) == (200, 401)
     assert log_in(anonymous, email).status_code == 401
     assert log_in(anonymous, email, "a new long password").status_code == 200
+
+
+# The dashboard's cookie
+
+DASHBOARD = {"X-ConfigMesh-Dashboard": "1"}
+
+
+def cookie_login(client: TestClient, email: str, headers: dict[str, str]) -> Any:
+    body = {"email": email, "password": PASSWORD, "cookie": True}
+    return client.post(f"{API}/auth/login", json=body, headers=headers)
+
+
+def test_cookie_login(anonymous: TestClient, email: str) -> None:
+    response = cookie_login(anonymous, email, DASHBOARD)
+    assert response.json()["token"] is None, "scripts must not see it"
+    cookie = response.headers["set-cookie"]
+    for attribute in ("HttpOnly", "SameSite=strict", "Path=/api", "Max-Age=43200"):
+        assert attribute in cookie
+    assert "Secure" not in cookie
+
+    token = response.cookies["configmesh_session"]
+    assert anonymous.get(f"{API}/auth/me", headers=DASHBOARD).status_code == 200
+    assert anonymous.post(f"{API}/auth/logout", headers=DASHBOARD).status_code == 204
+    assert "configmesh_session" not in anonymous.cookies
+    assert me(anonymous, token) == 401
+
+
+def test_other_websites_cannot_use_the_cookie(anonymous: TestClient, email: str) -> None:
+    """They can make the browser send the cookie, but not the header."""
+    assert cookie_login(anonymous, email, {}).status_code == 403
+    cookie_login(anonymous, email, DASHBOARD)
+    assert anonymous.get(f"{API}/auth/me").status_code == 401
+    assert anonymous.post(f"{API}/auth/logout").status_code == 401
+    preflight = anonymous.options(
+        f"{API}/auth/logout",
+        headers={
+            "Origin": "https://evil.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "x-configmesh-dashboard",
+        },
+    )
+    assert "access-control-allow-origin" not in preflight.headers
+
+
+def test_cookie_needs_https_in_production(settings: Settings, email: str) -> None:
+    production = settings.model_copy(update={"app_env": AppEnvironment.PRODUCTION})
+    response = cookie_login(TestClient(create_app(production)), email, DASHBOARD)
+    assert "Secure" in response.headers["set-cookie"]
 
 
 def find_id(client: TestClient, token: str) -> str:

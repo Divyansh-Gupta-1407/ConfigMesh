@@ -35,6 +35,7 @@ Messages only say *that* a version exists. The configuration itself always comes
 | Outbox | `outbox.py` | Saves events with the change; sends waiting ones to Redis |
 | Worker | `worker.py` | Runs publishing, listening and the regular check in every backend instance |
 | Hub | `hub.py` | Remembers the newest version of each environment with a connected SDK |
+| Connection status | `connections.py`, `connections_router.py` | Lists connected SDKs for the dashboard |
 | Event stream | `router.py` | Keeps one HTTP response open for each SDK |
 
 The files are in `backend/app/modules/distribution/`. The SDK's half is in `sdk/src/client.cpp` and `sdk/src/event_stream.cpp`.
@@ -92,6 +93,14 @@ A change normally arrives in well under a second. Most of that is waiting for th
 | `CONFIGMESH_OUTBOX_POLL_SECONDS` | 0.5 | Pause between looks at the outbox |
 | `CONFIGMESH_RECONCILE_SECONDS` | 30 | Pause between a backend's version checks |
 | `CONFIGMESH_HEARTBEAT_SECONDS` | 15 | Pause between heartbeats; at most 20, to stay clear of the SDK's 45-second limit |
+
+## Which SDKs are connected
+
+An SDK is connected to one backend instance, but the dashboard may ask another. So every instance reports its connections to Redis every 5 seconds (`CONFIGMESH_REPORT_SECONDS`), and any instance can read all of them.
+
+- A connection that closes is removed with the next report. If an instance crashes, its connections disappear after 30 seconds.
+- The version shown is the newest one *announced* to the SDK. SDKs do not confirm that they loaded it.
+- This is only for display. If Redis is down, the list is unavailable, but distribution continues as described above.
 
 ## Choices
 

@@ -51,10 +51,17 @@ class OrganizationRead(ResponseModel):
 class LoginRequest(RequestModel):
     email: Email
     password: AnyPassword
+    cookie: bool = Field(
+        default=False,
+        strict=True,
+        description="For the dashboard: keep the token in a cookie that scripts cannot read.",
+    )
 
 
 class LoginResult(ResponseModel):
-    token: str = Field(description="Send it as `Authorization: Bearer <token>`.")
+    token: str | None = Field(
+        description="Send it as `Authorization: Bearer <token>`. Null if it is in a cookie."
+    )
     expires_at: datetime
 
 

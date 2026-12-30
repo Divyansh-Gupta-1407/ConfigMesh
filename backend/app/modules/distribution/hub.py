@@ -4,6 +4,7 @@ import asyncio
 import uuid
 from collections.abc import Collection, Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 
 
 class _Watched:
@@ -20,7 +21,14 @@ class Subscription:
         self.api_key_id = api_key_id
         self.closed = False
         self._seen = 0
+        self.id = uuid.uuid4()
+        self.connected_at = datetime.now(UTC)
         self.changed = asyncio.Event()
+
+    @property
+    def announced_version(self) -> int:
+        """The newest version this subscriber was told about; 0 before the first."""
+        return self._seen
 
     async def next_version(self) -> int | None:
         """Wait for a version this subscriber has not seen.
@@ -81,6 +89,14 @@ class Hub:
             for watched in self._environments.values()
             for subscription in watched.subscriptions
         }
+
+    def subscriptions(self) -> list[tuple[uuid.UUID, Subscription]]:
+        """Every open connection with its environment."""
+        return [
+            (environment_id, subscription)
+            for environment_id, watched in self._environments.items()
+            for subscription in watched.subscriptions
+        ]
 
     def watched_environments(self) -> list[uuid.UUID]:
         return list(self._environments)

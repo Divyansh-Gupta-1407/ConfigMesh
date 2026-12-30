@@ -6,6 +6,7 @@ import logging
 from fastapi import FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
@@ -99,6 +100,11 @@ def _database_unavailable(_: Request, error: Exception) -> Response:
     return JSONResponse({"detail": "The database is temporarily unavailable"}, status_code=503)
 
 
+def _redis_unavailable(_: Request, error: Exception) -> Response:
+    logger.warning("Redis is unavailable: %s", type(error).__name__)
+    return JSONResponse({"detail": "This information is temporarily unavailable"}, status_code=503)
+
+
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(NotFoundError, _not_found)
     app.add_exception_handler(ConflictError, _conflict)
@@ -110,3 +116,4 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, _invalid_request)
     app.add_exception_handler(OperationalError, _database_unavailable)
     app.add_exception_handler(PoolTimeoutError, _database_unavailable)
+    app.add_exception_handler(RedisError, _redis_unavailable)
