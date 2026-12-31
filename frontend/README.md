@@ -56,6 +56,6 @@ After changing the backend's API, start it and run `npm run api-types`. The type
 ## How it works
 
 - **Login:** the session token is in a cookie that scripts cannot read. See [Security](../docs/architecture/security.md#the-dashboards-login).
-- **One address:** Vite passes requests for `/api` on to the backend, so the browser sees a single website. A deployment has to do the same.
+- **One address:** Vite passes requests for `/api` on to the backend, so the browser sees a single website. In Docker, nginx does the same (`nginx.conf.template`).
 - **Simultaneous edits:** a form remembers the revision it started from. If someone else saved first, the backend refuses, and you can load the latest version.
 - **After a change**, all loaded data is requested again, because one change can affect several pages.

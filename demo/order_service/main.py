@@ -1,6 +1,7 @@
 """Order Service: uses the ConfigMesh C++ SDK to choose a payment gateway for each order."""
 
 import logging
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -18,7 +19,11 @@ logger = logging.getLogger("uvicorn.error")
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="ORDER_SERVICE_")
+    model_config = SettingsConfigDict(
+        env_prefix="ORDER_SERVICE_",
+        # Docker provides the API key as a file in this directory, named like the setting.
+        secrets_dir=os.environ.get("ORDER_SERVICE_SECRETS_DIRECTORY"),
+    )
 
     user_service_url: str = "http://127.0.0.1:8001"
     payment_service_url: str = "http://127.0.0.1:8003"

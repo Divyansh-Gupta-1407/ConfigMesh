@@ -97,6 +97,13 @@ Use `-fsanitize=address,undefined` in the same way for memory errors.
 - Logic that does not need React goes in `src/logic/`, where it is easy to test.
 - Tests find elements as a user would, by label or role, and check the requests that were sent.
 
+## Docker
+
+- A file that an image needs must be allowed in the matching `.dockerignore`.
+- A new backend setting that Compose users need goes in `compose.yaml` and the `.env.example` in the root.
+- Use exact versions for base images. When changing one, rebuild and start everything once.
+- Applications run as user 10001. Create directories they write to in the Dockerfile, with that owner.
+
 ## Dependencies
 
 `pyproject.toml` holds the version ranges we support. `requirements.txt` (runtime) and `requirements-dev.txt` (runtime plus tools) pin exact versions and are generated, so do not edit them by hand.

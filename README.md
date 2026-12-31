@@ -2,7 +2,7 @@
 
 ConfigMesh is a distributed feature flag and dynamic configuration management platform. Teams manage flags centrally, and applications evaluate them locally through a C++17 SDK instead of making a network request for every check.
 
-> **Status:** Phase 7 is complete. The backend manages, versions and rolls back feature flags, with login, roles, API keys and an audit log. The C++ SDK evaluates them inside applications, receives changes automatically and keeps working during outages. A web dashboard manages it all. See [Project status](docs/PROJECT_STATUS.md).
+> **Status:** Phase 8 is complete. The backend manages, versions and rolls back feature flags, with login, roles, API keys and an audit log. The C++ SDK evaluates them inside applications, receives changes automatically and keeps working during outages. A web dashboard manages it all, and Docker Compose runs everything locally. See [Project status](docs/PROJECT_STATUS.md).
 
 ## Repository layout
 
@@ -16,8 +16,19 @@ ConfigMesh is a distributed feature flag and dynamic configuration management pl
 | `frontend/` | Web dashboard; see its [README](frontend/README.md) |
 | `sdk/` | C++ SDK and its Python module; see its [README](sdk/README.md) |
 | `demo/` | Three demo services that use the SDK; see their [README](demo/README.md) |
+| `compose.yaml` | Runs everything with Docker |
 | `spec/` | Evaluation test data shared by all implementations |
 | `docs/` | Requirements, architecture, conventions and phase reports |
+
+## Quick start with Docker
+
+```bash
+cp -n .env.example .env
+docker compose up --build --wait
+docker compose exec backend python -m app.cli create-administrator you@example.com "Your Name"
+```
+
+Then open the dashboard at <http://127.0.0.1:8081>. [Local deployment](docs/deployment/local.md) explains the demo services, settings, and how to stop. The rest of this page is for developing without Docker.
 
 ## Backend setup
 
@@ -100,5 +111,6 @@ pytest -m "not integration"    # without PostgreSQL and Redis
 - [Functional](docs/requirements/functional-requirements.md) and [non-functional](docs/requirements/non-functional-requirements.md) requirements
 - [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md), [feature evaluation](docs/architecture/evaluation.md), [configuration distribution](docs/architecture/distribution.md), [reliability](docs/architecture/reliability.md) and [security](docs/architecture/security.md)
 - [Dashboard](frontend/README.md), [C++ SDK](sdk/README.md) and [demo services](demo/README.md)
+- [Local deployment](docs/deployment/local.md)
 - [Development conventions](docs/development/conventions.md)
 - [Phase reports](docs/phase-reports/)

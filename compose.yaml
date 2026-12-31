@@ -1,0 +1,167 @@
+# The complete local environment. See docs/deployment/local.md.
+#   docker compose up --build --wait                   the platform
+#   docker compose --profile demo up --build --wait    also the demo services
+
+name: configmesh
+
+x-service: &service
+  # Restart after a crash, but not when the computer starts.
+  restart: on-failure
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-application: &application
+  <<: *service
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-backend: &backend
+  <<: *application
+  image: configmesh-backend
+  build: backend
+  environment:
+    CONFIGMESH_APP_ENV: development
+    CONFIGMESH_DATABASE_URL: postgresql+psycopg://configmesh:${CONFIGMESH_POSTGRES_PASSWORD:?Copy .env.example to .env first}@postgres:5432/configmesh
+    CONFIGMESH_REDIS_URL: redis://redis:6379/0
+    CONFIGMESH_ENCRYPTION_KEYS: ${CONFIGMESH_ENCRYPTION_KEYS:-}
+
+x-demo: &demo
+  <<: *application
+  profiles: [demo]
+  # Without its API key, the Order Service would otherwise try forever.
+  restart: on-failure:5
+  image: configmesh-demo-service
+  build: { context: ., dockerfile: demo/Dockerfile, target: service }
+  healthcheck: &python-healthcheck
+    test: [CMD, python, -c, "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+    interval: 30s
+    timeout: 5s
+    start_period: 30s
+    start_interval: 1s
+
+services:
+  postgres:
+    <<: *service
+    image: postgres:17.12-alpine
+    environment:
+      POSTGRES_USER: configmesh
+      POSTGRES_PASSWORD: ${CONFIGMESH_POSTGRES_PASSWORD:?Copy .env.example to .env first}
+      POSTGRES_DB: configmesh
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    networks: [data]
+    healthcheck:
+      # Over TCP, because the temporary server that creates the database has only a socket.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, configmesh]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 1s
+
+  redis:
+    <<: *service
+    image: redis:7.4.12-alpine
+    # Only passes messages on, so nothing is saved.
+    command: [redis-server, --save, "", --appendonly, "no"]
+    tmpfs: [/data]
+    networks: [data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+
+  # Creates or updates the tables, then ends.
+  migrate:
+    <<: *backend
+    command: [alembic, upgrade, head]
+    restart: "no"
+    networks: [data]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  backend:
+    <<: *backend
+    networks: [data, api]
+    ports: ["127.0.0.1:${CONFIGMESH_API_PORT:-8000}:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      # Also makes Compose stop the backend before the database.
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck: *python-healthcheck
+
+  dashboard:
+    <<: *application
+    image: configmesh-dashboard
+    build: frontend
+    networks: [api]
+    ports: ["127.0.0.1:${CONFIGMESH_DASHBOARD_PORT:-8081}:8080"]
+    depends_on:
+      backend: { condition: service_healthy }
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 1s
+
+  # Demo services
+
+  user-service:
+    <<: *demo
+    command: [uvicorn, "user_service.main:app", --host, 0.0.0.0]
+    networks: [demo]
+
+  payment-service:
+    <<: *demo
+    command: [uvicorn, "payment_service.main:app", --host, 0.0.0.0]
+    networks: [demo]
+
+  order-service:
+    <<: *demo
+    image: configmesh-demo-order-service
+    build: { context: ., dockerfile: demo/Dockerfile, target: order-service }
+    command: [uvicorn, "order_service.main:app", --host, 0.0.0.0]
+    environment:
+      ORDER_SERVICE_CONFIGMESH_URL: http://backend:8000
+      ORDER_SERVICE_USER_SERVICE_URL: http://user-service:8000
+      ORDER_SERVICE_PAYMENT_SERVICE_URL: http://payment-service:8000
+      ORDER_SERVICE_CONFIGMESH_CACHE_DIRECTORY: /var/lib/order-service
+      ORDER_SERVICE_SECRETS_DIRECTORY: /var/lib/demo-key
+    volumes:
+      - order-service-cache:/var/lib/order-service
+      - demo-key:/var/lib/demo-key:ro
+    networks: [api, demo]
+    ports: ["127.0.0.1:${CONFIGMESH_ORDER_SERVICE_PORT:-8002}:8000"]
+    depends_on:
+      user-service: { condition: service_healthy }
+      payment-service: { condition: service_healthy }
+
+  # Run once by hand, because it asks for a login: docker compose run --rm demo-setup
+  demo-setup:
+    <<: *application
+    profiles: [setup]
+    image: configmesh-demo-service
+    build: { context: ., dockerfile: demo/Dockerfile, target: service }
+    command: [python, set_up.py]
+    restart: "no"
+    environment:
+      CONFIGMESH_URL: http://backend:8000
+      KEY_DIRECTORY: /var/lib/demo-key
+    volumes: ["demo-key:/var/lib/demo-key"]
+    networks: [api]
+    depends_on:
+      backend: { condition: service_healthy }
+
+networks:
+  # Without a way out, and reachable only for the backend.
+  data: { internal: true }
+  api:
+  demo:
+
+volumes:
+  postgres-data:
+  order-service-cache:
+  demo-key:

@@ -1,0 +1,14 @@
+# Only what is listed here can get into the images. This file is used instead of a
+# .dockerignore, because the build starts from the repository root.
+*
+!demo/requirements.txt
+!demo/*.py
+!demo/order_service
+!demo/payment_service
+!demo/user_service
+!sdk/CMakeLists.txt
+!sdk/include
+!sdk/src
+!sdk/python
+**/__pycache__
+sdk/python/tests

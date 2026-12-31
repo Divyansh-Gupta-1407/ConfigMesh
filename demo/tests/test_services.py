@@ -195,6 +195,18 @@ def test_starts_on_the_legacy_gateway_without_configmesh(environment: dict[str, 
         assert result["decision"]["reason"] == "CLIENT_NOT_READY"
 
 
+def test_api_key_can_come_from_a_file(
+    configmesh: ConfigMesh, environment: dict[str, str], tmp_path: Path
+) -> None:
+    """This is how it is provided in Docker."""
+    configmesh.publish(100)
+    key = environment.pop("ORDER_SERVICE_CONFIGMESH_API_KEY")
+    (tmp_path / "order_service_configmesh_api_key").write_text(key)
+    environment["ORDER_SERVICE_SECRETS_DIRECTORY"] = str(tmp_path)
+    with running("order_service", free_port(), environment) as url:
+        assert order(url)["gateway"] == "new"
+
+
 def test_restart_during_an_outage_uses_the_saved_configuration(
     configmesh: ConfigMesh, environment: dict[str, str], tmp_path: Path
 ) -> None:

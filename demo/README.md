@@ -13,6 +13,8 @@ flowchart LR
 
 Only the Order Service knows about ConfigMesh. If ConfigMesh is down when it starts, it uses its saved configuration, or the legacy gateway if there is none, until ConfigMesh returns. Set `ORDER_SERVICE_CONFIGMESH_CACHE_DIRECTORY` to save one; `run_demo.py` does not. `GET /configuration` shows the version in use and whether the service is connected for updates.
 
+The services can also run [in Docker](../docs/deployment/local.md#add-the-demo-services), where you change the flag yourself in the dashboard. The rest of this page is about running them without Docker.
+
 ## Setup
 
 Install the libcurl development files listed in the [SDK README](../sdk/README.md#requirements). Then, from `demo/`:

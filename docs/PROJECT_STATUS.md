@@ -5,16 +5,15 @@ Last updated: 2026-12-30
 | | |
 |---|---|
 | Current phase | None in progress |
-| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md), [Phase 3](phase-reports/phase-03-report.md), [Phase 4](phase-reports/phase-04-report.md), [Phase 5](phase-reports/phase-05-report.md), [Phase 6](phase-reports/phase-06-report.md), [Phase 7](phase-reports/phase-07-report.md) |
-| Next phase | Phase 8, **not yet authorized** |
+| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md), [Phase 3](phase-reports/phase-03-report.md), [Phase 4](phase-reports/phase-04-report.md), [Phase 5](phase-reports/phase-05-report.md), [Phase 6](phase-reports/phase-06-report.md), [Phase 7](phase-reports/phase-07-report.md), [Phase 8](phase-reports/phase-08-report.md) |
+| Next phase | Phase 9, **not yet authorized** |
 
 ## Implementation status
 
-The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The C++ SDK downloads a configuration and evaluates flags in memory, also from Python, and three demo services use it. Changes reach connected SDKs automatically, usually within a second, through an outbox, Redis and Server-Sent Events. Edits based on outdated data are refused, and an environment can be rolled back to any version. The SDK reconnects by itself and can start from a copy on disk. People log in and have a role in each organization; SDKs use API keys. Every change is recorded in an audit log, and sensitive values are encrypted. A web dashboard manages flags, rollouts, targeting rules and environments, and shows the history, audit log and connected SDKs. There is no deployment configuration.
+The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The C++ SDK downloads a configuration and evaluates flags in memory, also from Python, and three demo services use it. Changes reach connected SDKs automatically, usually within a second, through an outbox, Redis and Server-Sent Events. Edits based on outdated data are refused, and an environment can be rolled back to any version. The SDK reconnects by itself and can start from a copy on disk. People log in and have a role in each organization; SDKs use API keys. Every change is recorded in an audit log, and sensitive values are encrypted. A web dashboard manages flags, rollouts, targeting rules and environments, and shows the history, audit log and connected SDKs. Docker Compose runs the platform and the demo services locally. There is no cloud deployment.
 
 ## Pending phases
 
-8. Local deployment and containerization
 9. AWS deployment and cloud infrastructure
 10. Testing, optimization and finalization
 
@@ -56,6 +55,10 @@ The backend API manages organizations, environments and typed feature flags, and
 | Connected SDKs are reported through Redis | Each backend instance knows only its own; the information is worthless after a restart, so PostgreSQL is not needed |
 | The dashboard's API types are generated | Changes to the API show up as type errors |
 | TypeScript 6 rather than 7 | The lint tools do not support version 7 yet |
+| Demo services are an optional Compose profile | The platform is useful alone, and memory is limited |
+| Migrations run in their own container before the backend | Several backend instances would otherwise migrate at the same time |
+| A setup step creates the Order Service's API key and saves it in a volume | A key cannot exist before the first login, and copying it by hand is error-prone |
+| In Docker, the databases have no ports on the host | Avoids conflicts, and nothing outside needs them |
 | Synchronous database access | Simpler, and sufficient for a management API |
 
 ## Outstanding issues
@@ -79,14 +82,15 @@ The backend API manages organizations, environments and typed feature flags, and
 - The SDK's copy on disk is not encrypted, and a failure to save it is not reported.
 - Published outbox events are never deleted.
 - The SDK has been tested only on Linux with GCC 15.
-- Building the SDK needs `libcurl4-openssl-dev`, and the dashboard needs Node.js 24. Neither is installed.
-- The machine has 3.3 GiB of memory, with about 1.1 GiB available while ForgeFlow is running. The complete container stack may not fit alongside it.
+- Without Docker, building the SDK needs `libcurl4-openssl-dev`, and the dashboard needs Node.js 24.
+- The machine has 3.3 GiB of memory. All containers together use about 300 MB, which fits next to ForgeFlow; building needs more for a short time.
 
 ## Tests performed
 
 - Backend: 339 tests pass, 156 of them against PostgreSQL 17 and Redis 7.4.
 - Dashboard: 43 tests pass, and a complete session in a real browser with the real backend.
 - C++ SDK: 49 tests pass, also with address, undefined behaviour and thread sanitizers (Phase 6; unchanged since).
-- Python module and demo services: 94 tests pass.
+- Python module and demo services: 95 tests pass.
+- Docker: start, stop, outages of each part, a crash, and the dashboard in a real browser.
 
-See the [Phase 7 report](phase-reports/phase-07-report.md#11-tests-performed).
+See the [Phase 8 report](phase-reports/phase-08-report.md#11-tests-performed).

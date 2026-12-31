@@ -25,7 +25,7 @@ def send(method: str, url: str, body: Any = None, headers: dict[str, str] | None
     response = httpx2.request(method, url, json=body, headers=headers, timeout=10)
     if response.is_error:
         raise SystemExit(f"{method} {url} failed: {response.status_code} {response.text}")
-    return response.json()
+    return response.json() if response.content else None
 
 
 def log_in(api: str) -> dict[str, str]:
