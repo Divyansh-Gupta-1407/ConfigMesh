@@ -46,6 +46,7 @@ def test_missing_redis_url_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     [
         ("APP_ENV", "prod"),
         ("LOG_LEVEL", "LOUD"),
+        ("LOG_FORMAT", "xml"),
         ("DATABASE_URL", "mysql://user:s3cret@localhost/configmesh"),
         ("REDIS_URL", "http://user:s3cret@localhost"),
         ("HEARTBEAT_SECONDS", "60"),

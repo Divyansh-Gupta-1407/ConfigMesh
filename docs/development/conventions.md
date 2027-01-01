@@ -51,6 +51,12 @@ Autogenerate misses triggers and `CHECK` constraints on existing tables. Never e
 - `Hub` belongs to the event loop. Call it from `async` code only, and run database access there through `asyncio.to_thread`.
 - A streaming endpoint must not hold a database connection while it waits.
 
+## Logs and metrics
+
+- Log with `logger.info("Short text", extra=details(version=8))`, so that JSON output has separate fields. The request ID is added automatically.
+- Metrics belong in `app/core/metrics.py`. Labels must have few possible values and never name customers.
+- Describe a new metric in [Observability](../architecture/observability.md).
+
 ## Configuration and secrets
 
 - Every variable starts with `CONFIGMESH_`. Real environment variables override `backend/.env`.

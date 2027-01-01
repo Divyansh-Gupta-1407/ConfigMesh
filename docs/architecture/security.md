@@ -117,5 +117,6 @@ In [Docker](../deployment/local.md), only the backend can reach the databases, u
 - If Redis is unavailable, login attempts are not limited.
 - ConfigMesh sends no email. Administrators pass on one-time tokens themselves.
 - There is no two-factor login, single sign-on, or check for commonly used passwords.
+- `/metrics` needs no login. It names no customers, but shows how busy the platform is.
 - API keys do not expire, and their last use is not recorded.
 - Someone with full control over the database can remove the trigger that protects the audit log.

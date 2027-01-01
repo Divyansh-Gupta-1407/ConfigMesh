@@ -23,7 +23,7 @@ The system must support simple ON/OFF feature flags. Developers should be able t
 The system must allow release managers to control what percentage of users receive a particular feature. For example, a feature can initially be enabled for 10% of users and gradually increased to 50%.
 
 ### FR-08: Deterministic User Assignment
-The system must assign users to feature rollout groups using a consistent hashing algorithm. The same user should receive the same assignment for a particular feature, even across different application instances.
+The system must assign users to feature rollout groups using a deterministic hashing algorithm. The same user should receive the same assignment for a particular feature, even across different application instances.
 
 ### FR-09: User Targeting
 The system must support targeting specific users based on their IDs or attributes. Developers should be able to create rules using conditions such as user location, subscription type or membership in a beta group.

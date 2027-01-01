@@ -6,7 +6,7 @@ ConfigMesh follows a Control Plane / Data Plane architecture to manage and distr
 
 The Control Plane manages configurations, users, permissions and version history. The Data Plane delivers configurations to client applications and supports local feature evaluation.
 
-The initial implementation will use a modular monolithic backend with clearly separated logical components.
+It uses a modular monolithic backend with clearly separated logical components.
 
 ## 2. Architectural Style
 
@@ -34,9 +34,7 @@ The system is divided into two logical planes.
 
 ### 2.2 Backend Architecture
 
-The initial backend will follow a Modular Monolith architecture.
-
-It will use one FastAPI application containing logically separated modules:
+The backend is a Modular Monolith: one FastAPI application with logically separated modules:
 
 1. Identity Module.
 2. Configuration Module.
@@ -58,11 +56,11 @@ Responsible for authentication, organization management, user memberships, role 
 
 Responsible for feature flag creation, modification, deletion, configuration validation, snapshot retrieval and immutable configuration versioning.
 
-### 3.3 Rollout Engine
+### 3.3 Rollout Module
 
 Responsible for Boolean evaluation, deterministic percentage-based rollouts, user targeting and attribute-based evaluation rules.
 
-The evaluation algorithm must be consistent across backend and C++ SDK implementations. It is defined in [Feature Evaluation](evaluation.md).
+The backend and the C++ SDK use the same algorithm, and both are tested with the same cases. It is defined in [Feature Evaluation](evaluation.md).
 
 ### 3.4 Distribution Module
 
@@ -74,9 +72,9 @@ Responsible for recording important platform activities, including configuration
 
 ## 4. Database Architecture
 
-PostgreSQL will serve as the authoritative source of configuration data.
+PostgreSQL is the authoritative source of configuration data.
 
-It will store:
+It stores:
 - Organizations.
 - Users and memberships.
 - Environments.
@@ -87,17 +85,15 @@ It will store:
 - Audit logs.
 - Outbox events.
 
-Every successful configuration change must be persisted transactionally with its corresponding outbox event.
+Every successful configuration change is saved in one transaction with its outbox event.
 
-Configuration versions must remain immutable.
+Configuration versions never change.
 
-The implemented schema is described in [Database Design](database-design.md). Outbox events are described in [Configuration Distribution](distribution.md).
+The schema is described in [Database Design](database-design.md). Outbox events are described in [Configuration Distribution](distribution.md).
 
 ## 5. Event Distribution Architecture
 
-This is implemented; [Configuration Distribution](distribution.md) explains how.
-
-The initial implementation will use the following mechanisms:
+[Configuration Distribution](distribution.md) explains this in detail.
 
 **Transactional Outbox:**
 
@@ -107,7 +103,7 @@ Stores configuration update events in PostgreSQL within the same transaction as 
 
 Distributes notifications between independently running backend instances.
 
-Redis Pub/Sub will not be treated as durable event storage.
+It is not durable storage.
 
 **Server-Sent Events (SSE):**
 
@@ -121,9 +117,9 @@ Kafka was considered in Phase 4 and not adopted: PostgreSQL already stores event
 
 ## 6. C++ SDK Architecture
 
-The C++17 SDK will provide the interface through which applications consume ConfigMesh configurations.
+The C++17 SDK is the interface through which applications consume ConfigMesh configurations.
 
-Its major components will include:
+Its major components:
 
 1. HTTP communication using libcurl.
 2. JSON parsing using nlohmann/json.
@@ -135,13 +131,13 @@ Its major components will include:
 8. Automatic reconnection.
 9. Last-known-good configuration handling.
 
-All are implemented; see the [SDK documentation](../../sdk/README.md).
+See the [SDK documentation](../../sdk/README.md).
 
 Python applications use the same C++ code through a pybind11 module.
 
-Feature evaluation must happen locally without requiring network communication for every evaluation.
+Features are evaluated locally, without a network request.
 
-Configuration replacement must be atomic to prevent partially downloaded snapshots from becoming active.
+A new configuration replaces the old one in one step, so a partial download is never used.
 
 ## 7. Configuration Update Workflow
 
@@ -201,7 +197,7 @@ flowchart LR
 
 ## 9. Fault Tolerance
 
-The architecture must support temporary failures without corrupting configuration data. [Reliability and Recovery](reliability.md) describes the implementation.
+Temporary failures do not corrupt configuration data. [Reliability and Recovery](reliability.md) explains how, and [Failure Testing](../failure-testing.md) lists the tests.
 
 Expected behaviours:
 
@@ -215,7 +211,9 @@ Expected behaviours:
 
 ## 10. Architectural Decisions
 
-| Decision | Initial Choice | Reason |
+These shape the whole system. [Decisions](decisions.md) has the complete list.
+
+| Decision | Choice | Reason |
 |---|---|---|
 | Backend architecture | Modular Monolith | Reduce initial complexity |
 | Backend framework | FastAPI | Python-based API development |
@@ -243,6 +241,4 @@ ConfigMesh is designed as a distributed configuration management platform with a
 
 Its architecture prioritizes reliable configuration distribution, deterministic feature evaluation, immutable version history and fault tolerance.
 
-The initial implementation will focus on a modular backend, PostgreSQL, Redis and a native C++ SDK.
-
-The architecture can evolve as the platform's scalability and operational requirements become clearer.
+It consists of a modular backend, PostgreSQL, Redis, a native C++ SDK and a web dashboard. [Observability](observability.md) explains how to watch it, and [Performance](../performance.md) what it achieves.

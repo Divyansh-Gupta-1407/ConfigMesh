@@ -28,6 +28,11 @@ class LogLevel(StrEnum):
     CRITICAL = "CRITICAL"
 
 
+class LogFormat(StrEnum):
+    TEXT = "text"
+    JSON = "json"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="CONFIGMESH_",
@@ -39,6 +44,8 @@ class Settings(BaseSettings):
 
     app_env: AppEnvironment = AppEnvironment.DEVELOPMENT
     log_level: LogLevel = LogLevel.INFO
+    # text is easier to read, json easier to search and process.
+    log_format: LogFormat = LogFormat.TEXT
     # No defaults: a missing URL must stop startup, not connect somewhere unexpected.
     database_url: PostgresDsn = Field(repr=False)
     redis_url: RedisDsn = Field(repr=False)

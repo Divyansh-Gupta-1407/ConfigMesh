@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
 from app.core.database import SessionDep
+from app.core.logs import details
+from app.core.metrics import Metrics
 from app.core.schemas import ResponseModel
 from app.modules.configuration.encryption import CipherDep
 from app.modules.configuration.values import reveal_sensitive_values
@@ -76,7 +78,7 @@ def stream_events(access: SdkAccessDep, request: Request) -> StreamingResponse:
     # open stream does not occupy a database connection.
     state = request.app.state
     return StreamingResponse(
-        _stream(state.settings, state.session_factory, state.hub, access),
+        _stream(state.settings, state.session_factory, state.hub, state.metrics, access),
         media_type="text/event-stream",
         # The second header asks proxies such as nginx to pass data on immediately.
         headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
@@ -84,7 +86,11 @@ def stream_events(access: SdkAccessDep, request: Request) -> StreamingResponse:
 
 
 async def _stream(
-    settings: Settings, factory: sessionmaker[Session], hub: Hub, access: SdkAccess
+    settings: Settings,
+    factory: sessionmaker[Session],
+    hub: Hub,
+    metrics: Metrics,
+    access: SdkAccess,
 ) -> AsyncIterator[str]:
     environment_id = access.environment_id
 
@@ -94,6 +100,11 @@ async def _stream(
 
     # Subscribe first, then read: a change between the two steps is not missed.
     with hub.subscribe(environment_id, access.api_key_id) as subscription:
+        metrics.sdk_connections_opened.inc()
+        logger.info(
+            "SDK connected",
+            extra=details(environment_id=environment_id, api_key_id=access.api_key_id),
+        )
         try:
             hub.announce(environment_id, await asyncio.to_thread(read_version))
         except SQLAlchemyError:

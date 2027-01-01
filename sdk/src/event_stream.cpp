@@ -91,8 +91,10 @@ void EventStream::close() {
 }
 
 std::optional<int> EventStream::wait(std::chrono::milliseconds limit) {
+  const bool was_open = is_open();
   transfer();
-  if (!announced_) {
+  // If the stream just closed, nothing would end the pause: the caller must know now.
+  if (!announced_ && is_open() == was_open) {
     // Never longer than a second, so that silence is noticed in time.
     const auto pause = std::clamp(limit, std::chrono::milliseconds(0),
                                   std::chrono::milliseconds(is_open() ? 1000 : 60000));

@@ -30,3 +30,5 @@ class ConfigurationUpdated(BaseModel):
     flag_key: str | None
     version: int
     timestamp: datetime
+    # Connects the log lines about this event with the request that caused it.
+    request_id: str | None = None

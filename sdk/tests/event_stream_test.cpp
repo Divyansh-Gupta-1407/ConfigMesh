@@ -73,6 +73,23 @@ TEST(EventStreamTest, ClosesWhenNothingArrives) {
   EXPECT_GE(Clock::now() - start, milliseconds(300));
 }
 
+// The connection may end between two calls of wait(). Nothing would end a pause that
+// started after that, so the client would not reconnect until its next regular check.
+TEST(EventStreamTest, EndBetweenWaitsIsReportedAtOnce) {
+  HttpServer server;
+  server.set_stream_greeting(announcement(1));
+  EventStream stream(server.url() + "/events", "", milliseconds(2000), milliseconds(5000));
+  stream.open();
+  while (!stream.wait(milliseconds(100))) ASSERT_TRUE(stream.is_open());
+
+  server.close_streams();
+  std::this_thread::sleep_for(milliseconds(200));  // Until the end has certainly arrived.
+  const auto start = std::chrono::steady_clock::now();
+  stream.wait(milliseconds(3000));
+  EXPECT_FALSE(stream.is_open());
+  EXPECT_LT(std::chrono::steady_clock::now() - start, milliseconds(1500));
+}
+
 TEST(EventStreamTest, ClosesOnErrorStatus) {
   HttpServer server;
   server.respond(404, announcement(1));

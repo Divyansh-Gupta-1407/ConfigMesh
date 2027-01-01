@@ -2,14 +2,31 @@
 
 ConfigMesh is a distributed feature flag and dynamic configuration management platform. Teams manage flags centrally, and applications evaluate them locally through a C++17 SDK instead of making a network request for every check.
 
-> **Status:** ConfigMesh is currently designed to run locally using Docker Compose. AWS deployment is a [future enhancement](docs/future/aws-deployment.md). The backend manages, versions and rolls back feature flags, with login, roles, API keys and an audit log. The C++ SDK evaluates them inside applications, receives changes automatically and keeps working during outages. A web dashboard manages it all, and Docker Compose starts everything. See [Project status](docs/PROJECT_STATUS.md).
+```mermaid
+flowchart LR
+    U[Team] --> D[Dashboard]
+    D --> A[Backend API]
+    A -- "versions and events,<br>saved together" --> P[(PostgreSQL)]
+    A -- "a new version exists" --> R[(Redis)] --> A
+    A -. "announces changes" .-> S
+    subgraph App [Your application]
+        S[C++ SDK<br>configuration in memory] -- "on or off?" --> C[Your code]
+    end
+```
+
+- **Careful releases:** switch a feature on for 5% of users or for chosen groups, per environment, and change your mind at any time.
+- **Fast and independent:** the SDK decides in memory, receives changes automatically, and keeps working while ConfigMesh is unavailable.
+- **Nothing is lost:** every change is a new, permanent version. Roll back to any of them; an audit log shows who did what.
+- **Access control:** login, five roles, API keys for applications, and encryption of sensitive values.
+
+ConfigMesh is currently designed to run locally using Docker Compose. AWS deployment is a [future enhancement](docs/future/aws-deployment.md). See [Project status](docs/PROJECT_STATUS.md) for limitations and test results.
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
 | `backend/app/main.py` | Application entry point |
-| `backend/app/core/` | Shared infrastructure: settings, database and errors |
+| `backend/app/core/` | Shared infrastructure: settings, database, errors, logs and metrics |
 | `backend/app/modules/` | The five backend modules |
 | `backend/migrations/` | Database migrations |
 | `backend/tests/` | Unit and integration tests |
@@ -32,6 +49,17 @@ docker compose exec backend python -m app.cli create-administrator you@example.c
 ```
 
 Then open the dashboard at <http://127.0.0.1:8081>. `docker compose logs -f` shows what happens, and `docker compose down` stops everything but keeps your data. [Local deployment](docs/deployment/local.md) explains the demo services and settings. The rest of this page is for developing without Docker.
+
+### See it work
+
+With the platform running, this shows everything in 15 steps and about a minute: a gradual rollout, an outage, a failing payment gateway and the rollback.
+
+```bash
+docker compose build demo
+docker compose run --rm demo
+```
+
+[Demonstration](docs/demonstration.md) explains each step.
 
 ## Backend setup
 
@@ -102,8 +130,10 @@ pytest -m "not integration"    # without PostgreSQL and Redis
 
 - [Project brief](docs/project-brief.md)
 - [Functional](docs/requirements/functional-requirements.md) and [non-functional](docs/requirements/non-functional-requirements.md) requirements
-- [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md), [feature evaluation](docs/architecture/evaluation.md), [configuration distribution](docs/architecture/distribution.md), [reliability](docs/architecture/reliability.md) and [security](docs/architecture/security.md)
+- [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md), [feature evaluation](docs/architecture/evaluation.md), [configuration distribution](docs/architecture/distribution.md), [reliability](docs/architecture/reliability.md), [security](docs/architecture/security.md) and [observability](docs/architecture/observability.md)
+- [Decisions](docs/architecture/decisions.md) and their reasons
+- [Performance](docs/performance.md) and [failure testing](docs/failure-testing.md)
 - [Dashboard](frontend/README.md), [C++ SDK](sdk/README.md) and [demo services](demo/README.md)
-- [Local deployment](docs/deployment/local.md)
+- [Local deployment](docs/deployment/local.md) and [demonstration](docs/demonstration.md)
 - Future goal: [deployment on AWS](docs/future/aws-deployment.md)
 - [Development conventions](docs/development/conventions.md)

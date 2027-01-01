@@ -37,6 +37,8 @@ markupsafe==3.0.4
     # via mako
 opentelemetry-api==1.46.2
     # via fastapi
+prometheus-client==0.27.0
+    # via configmesh-backend (pyproject.toml)
 psycopg==3.3.11
     # via configmesh-backend (pyproject.toml)
 psycopg-binary==3.3.11

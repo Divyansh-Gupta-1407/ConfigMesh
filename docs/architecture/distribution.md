@@ -55,11 +55,12 @@ Saving to PostgreSQL and then sending to Redis can fail between the two steps, a
   "environment": "production",
   "flag_key": "new_payment_gateway",
   "version": 8,
-  "timestamp": "2026-12-30T10:00:00Z"
+  "timestamp": "2026-12-30T10:00:00Z",
+  "request_id": "ea448d…"
 }
 ```
 
-`flag_key` is information for people. Versions belong to an environment, so only `version` decides what to load.
+`flag_key` is information for people. Versions belong to an environment, so only `version` decides what to load. `request_id` connects the [log messages](observability.md#follow-one-change) about one change.
 
 ## Version numbers make messages safe
 
@@ -116,4 +117,4 @@ An SDK is connected to one backend instance, but the dashboard may ask another. 
 
 - Sent events stay in `outbox_events`; nothing deletes them yet.
 - An event that can never be read would block the ones after it. The backend writes and reads events with the same definition, so this needs a manual change to the table.
-- Each SDK keeps one connection open, which the backend holds in memory.
+- Each SDK keeps one connection open, which needs memory and one open file in the backend. See [Performance](../performance.md).

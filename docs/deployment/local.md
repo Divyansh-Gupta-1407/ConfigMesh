@@ -45,6 +45,15 @@ The answer says `"gateway": "legacy"`. In the dashboard, open the organization D
 
 You can repeat the setup step at any time. It replaces the key, so run `docker compose restart order-service` afterwards.
 
+## Run the demonstration
+
+```bash
+docker compose build demo
+docker compose run --rm demo
+```
+
+This is separate from the services above and needs none of them. [Demonstration](../demonstration.md) explains its 15 steps.
+
 ## Logs
 
 ```bash
@@ -52,6 +61,8 @@ docker compose ps -a                  # what runs, and whether it is healthy
 docker compose logs backend           # one service
 docker compose logs -f --tail 50      # everything, and what follows; Ctrl+C ends only the view
 ```
+
+Messages of the backend are JSON; set `CONFIGMESH_LOG_FORMAT=text` in `.env` for simpler ones. [Observability](../architecture/observability.md) explains how to follow one change, and the metrics.
 
 ## Stop
 
@@ -113,6 +124,7 @@ Compose reads `.env` in the repository root. This file is separate from `backend
 |---|---|---|
 | `CONFIGMESH_POSTGRES_PASSWORD` | required | Set when the database is created; later changes have no effect on it |
 | `CONFIGMESH_ENCRYPTION_KEYS` | empty | Needed for sensitive flags |
+| `CONFIGMESH_LOG_FORMAT` | json | `text` is easier to read |
 | `CONFIGMESH_DASHBOARD_PORT` | 8081 | Port on this computer |
 | `CONFIGMESH_API_PORT` | 8000 | Port on this computer |
 | `CONFIGMESH_ORDER_SERVICE_PORT` | 8002 | Port on this computer |

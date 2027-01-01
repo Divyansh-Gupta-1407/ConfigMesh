@@ -4,7 +4,7 @@ A C++17 library that keeps an environment's configuration in memory, evaluates f
 
 ## Requirements
 
-A C++17 compiler (tested with GCC 13 and 15), CMake 3.24 or newer, and the libcurl development files:
+A C++17 compiler (tested with GCC 13, 14 and 15), CMake 3.24 or newer, and the libcurl development files:
 
 ```bash
 sudo apt install libcurl4-openssl-dev
@@ -21,6 +21,8 @@ cmake -S sdk -B sdk/build
 cmake --build sdk/build -j2
 ctest --test-dir sdk/build --output-on-failure
 ```
+
+To measure how fast flags are evaluated, add `-DCONFIGMESH_BUILD_BENCHMARKS=ON` to the first command and run `sdk/build/configmesh_benchmark`. [Performance](../docs/performance.md) has our results.
 
 ## Use in C++
 

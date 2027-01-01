@@ -17,7 +17,7 @@ from typing import Any
 import httpx2
 import pytest
 
-from services import running
+from services import Link, running
 
 BETA = {
     "key": "beta-testers",
@@ -244,3 +244,38 @@ def test_errors_from_other_services(configmesh: ConfigMesh, environment: dict[st
         assert status("unknown") == 404
         assert status("../health") == 422
         assert status("user_1") == 502
+
+
+def test_failing_gateway_affects_only_its_users(
+    configmesh: ConfigMesh, environment: dict[str, str], payment_url: str
+) -> None:
+    def set_working(working: bool) -> None:
+        url = f"{payment_url}/gateways/new"
+        httpx2.put(url, json={"working": working}).raise_for_status()
+
+    configmesh.publish(0, [BETA])
+    with running("order_service", free_port(), environment) as url:
+        set_working(False)
+        try:
+            body = {"user_id": "user_10", "amount_cents": 500}
+            assert httpx2.post(f"{url}/orders", json=body).status_code == 502
+            assert order(url, "user_1")["gateway"] == "legacy"
+        finally:
+            set_working(True)
+        assert order(url, "user_10")["gateway"] == "new"
+
+
+def test_link_can_be_interrupted(configmesh: ConfigMesh, environment: dict[str, str]) -> None:
+    """The demonstration simulates its outage like this."""
+    configmesh.publish(0)
+    link = Link(configmesh.url)
+    environment["ORDER_SERVICE_CONFIGMESH_URL"] = link.url
+    with running("order_service", free_port(), environment) as url:
+        wait_for(url, config_version=1, receives_updates=True)
+        link.cut()
+        wait_for(url, receives_updates=False)
+        configmesh.publish(100)
+        assert order(url)["gateway"] == "legacy"
+        link.restore()
+        wait_for(url, config_version=2, receives_updates=True)
+        assert order(url)["gateway"] == "new"

@@ -35,9 +35,16 @@ Start the [ConfigMesh API](../README.md#run-the-api) in another terminal, then:
 .venv/bin/python run_demo.py
 ```
 
-It asks for the login of your [administrator account](../README.md#run-the-api), or reads it from `CONFIGMESH_EMAIL` and `CONFIGMESH_PASSWORD`. It creates a new organization with an API key and starts the services, with two instances of the Order Service (8002 and 8004). Then it changes the rollout several times and finally rolls back. After each change it prints how long both instances took to receive it, places 100 orders at each, and checks that they chose the same users.
+It runs the 15 steps described in [Demonstration](../docs/demonstration.md) and asks for the login of your [administrator account](../README.md#run-the-api), or reads it from `CONFIGMESH_EMAIL` and `CONFIGMESH_PASSWORD`. `--pause` waits after each step, and `--configmesh-url` selects another address.
 
-At 20% you will see 10 of 100 users on the new gateway, not 20. That is chance: percentages are approximate for small groups. The same flag gives 19.9% for 1,000 users and 20.0% for 10,000.
+Two switches simulate failures, and are useful for your own experiments:
+
+- `Link` in `services.py` is a connection that can be cut and restored.
+- `PUT /gateways/new` with `{"working": false}` on the Payment Service makes that gateway fail. Orders through it are then answered with 502.
+
+## Benchmark
+
+`benchmark.py` measures response times, updates, recovery and many connections. [Performance](../docs/performance.md) has the results and the commands.
 
 ## Tests
 
@@ -47,4 +54,4 @@ At 20% you will see 10 of 100 users on the new gateway, not 20. That is chance: 
 .venv/bin/mypy
 ```
 
-These cover the services and the Python module. The services run as real processes with a simulated ConfigMesh, so no database is needed. The tests confirm that a change reaches two instances, that 20 orders cause no download, that orders continue after ConfigMesh is switched off, and that a restarted service uses its saved configuration.
+These cover the services and the Python module. The services run as real processes with a simulated ConfigMesh, so no database is needed. The tests confirm that a change reaches two instances, that 20 orders cause no download, that orders continue after ConfigMesh is switched off, that a failing gateway affects only its users, and that a restarted service uses its saved configuration.

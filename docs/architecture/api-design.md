@@ -2,7 +2,7 @@
 
 With the server running, interactive documentation is at <http://127.0.0.1:8000/docs> and the OpenAPI document is at `/openapi.json`. Both are generated from the code. This page explains the conventions.
 
-Every request needs `Authorization: Bearer <token>`, except logging in, setting up a password and `/health`. [Security](security.md) explains tokens, roles and API keys.
+Every request needs `Authorization: Bearer <token>`, except logging in, setting up a password, `/health` and `/metrics`. [Security](security.md) explains tokens, roles and API keys.
 
 ## Endpoints
 
@@ -43,7 +43,7 @@ These paths start with `/api/v1`:
 | `GET /audit-log` | The whole platform's audit log | Platform Administrators |
 | `GET /sdk/configuration`, `GET /sdk/events` | Load and follow a configuration | API keys |
 
-`GET /health` reports that the process is running. It does not check the database.
+`GET /health` reports that the process is running. It does not check the database. `GET /metrics` returns [metrics](observability.md#metrics); it is not in the OpenAPI document.
 
 ## Conventions
 
@@ -53,6 +53,7 @@ These paths start with `/api/v1`:
 - **Lists** return `{"items": [...], "total": n}` and accept `limit` (1 to 100, default 50) and `offset`.
 - **DELETE** on a flag archives it. Repeating the request also returns 204.
 - Organizations and environments cannot be deleted.
+- **Every answer** has an `X-Request-ID` header, which finds the matching [log messages](observability.md#follow-one-change).
 
 ## Flags
 
@@ -148,6 +149,7 @@ A slow client receives only the newest version. Try it with `curl -N`; the page 
 | 409 | The key is taken, the flag is archived, or someone else changed the item first |
 | 422 | Validation failed |
 | 429 | Too many login attempts; `Retry-After` says when to continue |
+| 500 | An unexpected error. The log has details under the same `X-Request-ID` |
 | 503 | The database is unavailable, Redis is unavailable (only for SDK connections), or an encryption key is missing |
 
 `detail` is a message, except for 422, where it is a list of problems:

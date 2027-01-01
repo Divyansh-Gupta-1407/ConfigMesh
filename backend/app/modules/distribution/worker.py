@@ -5,6 +5,7 @@ import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 import redis.asyncio
 import redis.asyncio.retry
@@ -16,11 +17,18 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
+from app.core.metrics import Metrics
 from app.modules.configuration.versions import get_latest_version_numbers
 from app.modules.distribution.connections import Connection, save_connections
 from app.modules.distribution.events import ConfigurationUpdated
 from app.modules.distribution.hub import Hub
-from app.modules.distribution.outbox import BATCH_SIZE, CHANNEL, publish_pending
+from app.modules.distribution.outbox import (
+    BATCH_SIZE,
+    CHANNEL,
+    describe,
+    measure_pending,
+    publish_pending,
+)
 from app.modules.identity.api_keys import find_revoked
 
 logger = logging.getLogger(__name__)
@@ -30,13 +38,19 @@ MAX_RETRY_SECONDS = 5.0
 
 @asynccontextmanager
 async def distribution(
-    settings: Settings, factory: sessionmaker[Session], hub: Hub
+    settings: Settings, factory: sessionmaker[Session], hub: Hub, metrics: Metrics
 ) -> AsyncIterator[None]:
     """Run the background work until the block ends."""
-    worker = _Worker(settings, factory, hub)
+    worker = _Worker(settings, factory, hub, metrics)
     tasks = [
-        asyncio.create_task(_keep_running(step))
-        for step in (worker.publish, worker.listen, worker.reconcile, worker.report)
+        asyncio.create_task(_keep_running(step, metrics))
+        for step in (
+            worker.publish,
+            worker.listen,
+            worker.reconcile,
+            worker.report,
+            worker.measure,
+        )
     ]
     try:
         yield
@@ -47,7 +61,7 @@ async def distribution(
         worker.close()
 
 
-async def _keep_running(step: Callable[[], Awaitable[None]]) -> None:
+async def _keep_running(step: Callable[[], Awaitable[None]], metrics: Metrics) -> None:
     """Repeat a step forever. A failure delays it but never ends it."""
     name = step.__name__
     delay = 0.0
@@ -58,6 +72,7 @@ async def _keep_running(step: Callable[[], Awaitable[None]]) -> None:
                 logger.info("Distribution step '%s' works again", name)
             delay = 0.0
         except Exception as error:
+            metrics.background_failures.labels(name).inc()
             if not delay:  # Report an outage once, not at every attempt.
                 expected = isinstance(error, RedisError | OperationalError | OSError)
                 logger.warning(
@@ -70,10 +85,13 @@ async def _keep_running(step: Callable[[], Awaitable[None]]) -> None:
 
 
 class _Worker:
-    def __init__(self, settings: Settings, factory: sessionmaker[Session], hub: Hub) -> None:
+    def __init__(
+        self, settings: Settings, factory: sessionmaker[Session], hub: Hub, metrics: Metrics
+    ) -> None:
         self._settings = settings
         self._factory = factory
         self._hub = hub
+        self._metrics = metrics
         self._reported: dict[uuid.UUID, Connection] = {}
         self._redis = Redis.from_url(str(settings.redis_url), socket_timeout=2)
 
@@ -83,6 +101,7 @@ class _Worker:
     async def publish(self) -> None:
         """Send waiting outbox events to Redis."""
         sent = await asyncio.to_thread(publish_pending, self._factory, self._redis)
+        self._metrics.events_published.inc(sent)
         if sent < BATCH_SIZE:
             await asyncio.sleep(self._settings.outbox_poll_seconds)
 
@@ -126,6 +145,18 @@ class _Worker:
         self._reported = open_now
         await asyncio.sleep(self._settings.report_seconds)
 
+    async def measure(self) -> None:
+        """Notice events that wait too long, for example because Redis is unavailable."""
+
+        def read() -> tuple[int, float]:
+            with self._factory() as session:
+                return measure_pending(session)
+
+        count, seconds = await asyncio.to_thread(read)
+        self._metrics.outbox_pending.set(count)
+        self._metrics.outbox_oldest_seconds.set(seconds)
+        await asyncio.sleep(self._settings.report_seconds)
+
     async def _check_api_keys(self) -> None:
         api_key_ids = self._hub.api_key_ids()
         if not api_key_ids:
@@ -155,4 +186,8 @@ class _Worker:
         except ValidationError:
             logger.warning("Ignored an event that could not be read")
             return
+        delay = (datetime.now(UTC) - event.timestamp).total_seconds()
+        self._metrics.events_received.inc()
+        self._metrics.event_delay_seconds.observe(max(delay, 0))
+        logger.info("Received event", extra=describe(event))
         self._hub.announce(event.environment_id, event.version)

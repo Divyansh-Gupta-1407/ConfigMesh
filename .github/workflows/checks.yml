@@ -73,7 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev
-      - run: cmake -S sdk -B sdk/build
+      - run: cmake -S sdk -B sdk/build -DCONFIGMESH_BUILD_BENCHMARKS=ON
       - run: cmake --build sdk/build -j4
       - run: ctest --test-dir sdk/build --output-on-failure
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -94,5 +94,13 @@ jobs:
       - run: cp .env.example .env
       - run: docker compose up --build --wait
       - run: curl --fail --silent --show-error http://127.0.0.1:8081/ http://127.0.0.1:8000/health
+      # Runs every step of the demonstration and fails if a result is wrong.
+      - run: |
+          printf '%s\n' "$CONFIGMESH_PASSWORD" "$CONFIGMESH_PASSWORD" |
+            docker compose exec -T backend python -m app.cli create-administrator "$CONFIGMESH_EMAIL" "Test"
+          docker compose run --build --rm -T -e CONFIGMESH_EMAIL -e CONFIGMESH_PASSWORD demo
+        env: # An account that exists only during this check.
+          CONFIGMESH_EMAIL: admin@example.com
+          CONFIGMESH_PASSWORD: only-for-this-check
       - if: failure()
         run: docker compose logs

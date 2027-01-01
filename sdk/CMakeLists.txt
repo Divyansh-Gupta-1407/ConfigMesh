@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.24)
 project(configmesh VERSION 0.1.0 LANGUAGES CXX)
 
 option(CONFIGMESH_BUILD_TESTS "Build the SDK tests" ${PROJECT_IS_TOP_LEVEL})
+option(CONFIGMESH_BUILD_BENCHMARKS "Build the SDK benchmark" OFF)
 
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
@@ -36,4 +37,11 @@ set_target_properties(configmesh PROPERTIES CXX_EXTENSIONS OFF POSITION_INDEPEND
 if(CONFIGMESH_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)
+endif()
+
+if(CONFIGMESH_BUILD_BENCHMARKS)
+  add_executable(configmesh_benchmark benchmarks/evaluate.cpp)
+  target_link_libraries(configmesh_benchmark PRIVATE configmesh Threads::Threads)
+  target_compile_options(configmesh_benchmark PRIVATE -Wall -Wextra)
+  set_target_properties(configmesh_benchmark PROPERTIES CXX_EXTENSIONS OFF)
 endif()
