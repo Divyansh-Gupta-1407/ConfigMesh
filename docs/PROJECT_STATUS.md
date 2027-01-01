@@ -5,10 +5,10 @@ Last updated: 2027-01-01
 | | |
 |---|---|
 | Direction | Runs locally using Docker Compose. AWS deployment is a future enhancement |
-| Current work | Removing AWS and completing the local setup, in five phases. 1 (audit), 2 (remove AWS), 3 (local setup) and 4 (documentation) are done |
+| Current work | None. The change from AWS to a local setup is complete and verified |
 | Completed phases | Phase 0, Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8 |
 | Deferred | Phase 9, AWS deployment |
-| Next | Local phase 5, **not yet authorized** |
+| Next | Phase 10, **not yet authorized** |
 
 ## Implementation status
 
@@ -16,11 +16,7 @@ The backend API manages organizations, environments and typed feature flags, and
 
 ## Pending phases
 
-Local completion:
-
-5. Verification
-
-Afterwards, Phase 10: testing, optimization and finalization.
+10. Testing, optimization and finalization
 
 ## Decisions
 
@@ -94,10 +90,13 @@ Afterwards, Phase 10: testing, optimization and finalization.
 
 ## Tests performed
 
-- Backend: 339 tests pass, 156 of them against PostgreSQL 17 and Redis 7.4.
-- Dashboard: 43 tests pass, and a complete session in a real browser with the real backend.
-- C++ SDK: 49 tests pass, also with address, undefined behaviour and thread sanitizers (Phase 6; unchanged since).
-- Python module and demo services: 95 tests pass.
-- Docker: start, stop, outages of each part, a crash, and the dashboard in a real browser.
+All on 2027-01-01, from a fresh clone and without any AWS settings:
 
-These are the latest results of each part, from different phases. Local phase 5 repeats them all.
+- Backend: 339 tests pass, 156 of them against PostgreSQL 17 and Redis 7.4.
+- Dashboard: 43 tests, linting and the build pass. A session in a real browser works, from login to logout.
+- C++ SDK: 49 tests pass. Tests with address, undefined behaviour and thread sanitizers passed in Phase 6.
+- Python module and demo services: 95 tests pass.
+- Docker: images built from scratch, the README's quick start, the demo guide, and orders during an outage of the backend.
+- Without Docker: the backend and the dashboard's development server, with the databases from `compose.dev.yaml`.
+
+The checks on GitHub use the same commands. Their results there have to be looked up on GitHub.
