@@ -2,7 +2,7 @@
 
 ConfigMesh is a distributed feature flag and dynamic configuration management platform. Teams manage flags centrally, and applications evaluate them locally through a C++17 SDK instead of making a network request for every check.
 
-> **Status:** Phase 8 is complete. The backend manages, versions and rolls back feature flags, with login, roles, API keys and an audit log. The C++ SDK evaluates them inside applications, receives changes automatically and keeps working during outages. A web dashboard manages it all, and Docker Compose runs everything locally. See [Project status](docs/PROJECT_STATUS.md).
+> **Status:** ConfigMesh runs locally using Docker Compose. Deployment on AWS is a future enhancement. The backend manages, versions and rolls back feature flags, with login, roles, API keys and an audit log. The C++ SDK evaluates them inside applications, receives changes automatically and keeps working during outages. A web dashboard manages it all, and Docker Compose starts everything. See [Project status](docs/PROJECT_STATUS.md).
 
 ## Repository layout
 
@@ -16,6 +16,7 @@ ConfigMesh is a distributed feature flag and dynamic configuration management pl
 | `frontend/` | Web dashboard; see its [README](frontend/README.md) |
 | `sdk/` | C++ SDK and its Python module; see its [README](sdk/README.md) |
 | `demo/` | Three demo services that use the SDK; see their [README](demo/README.md) |
+| `.github/workflows/` | Automatic checks on GitHub |
 | `compose.yaml` | Runs everything with Docker |
 | `spec/` | Evaluation test data shared by all implementations |
 | `docs/` | Requirements, architecture, conventions and phase reports |
@@ -112,5 +113,6 @@ pytest -m "not integration"    # without PostgreSQL and Redis
 - [System design](docs/architecture/system-design.md), [database design](docs/architecture/database-design.md), [API design](docs/architecture/api-design.md), [feature evaluation](docs/architecture/evaluation.md), [configuration distribution](docs/architecture/distribution.md), [reliability](docs/architecture/reliability.md) and [security](docs/architecture/security.md)
 - [Dashboard](frontend/README.md), [C++ SDK](sdk/README.md) and [demo services](demo/README.md)
 - [Local deployment](docs/deployment/local.md)
+- Future goal: [deployment on AWS](docs/future/aws-deployment.md)
 - [Development conventions](docs/development/conventions.md)
 - [Phase reports](docs/phase-reports/)

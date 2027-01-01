@@ -104,6 +104,11 @@ Use `-fsanitize=address,undefined` in the same way for memory errors.
 - Use exact versions for base images. When changing one, rebuild and start everything once.
 - Applications run as user 10001. Create directories they write to in the Dockerfile, with that owner.
 
+## GitHub workflows
+
+- Workflows only check the code. They must not need a cloud account or stored secrets.
+- Actions are pinned to a commit, with the version in a comment.
+
 ## Dependencies
 
 `pyproject.toml` holds the version ranges we support. `requirements.txt` (runtime) and `requirements-dev.txt` (runtime plus tools) pin exact versions and are generated, so do not edit them by hand.

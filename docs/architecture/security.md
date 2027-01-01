@@ -113,7 +113,7 @@ In [Docker](../deployment/local.md), only the backend can reach the databases, a
 ## Limits
 
 - **HTTPS is not built in.** Outside your own machine, put a proxy with HTTPS in front; otherwise passwords and keys can be read on the way.
-- Behind a proxy, all users share one address unless uvicorn is told to trust the proxy (`--forwarded-allow-ips`). The stricter login limit then applies to each account as a whole.
+- Behind a proxy, all users share one address unless uvicorn is told to trust the proxy (`--forwarded-allow-ips` or `FORWARDED_ALLOW_IPS`). The stricter login limit then applies to each account as a whole.
 - If Redis is unavailable, login attempts are not limited.
 - ConfigMesh sends no email. Administrators pass on one-time tokens themselves.
 - There is no two-factor login, single sign-on, or check for commonly used passwords.

@@ -1,21 +1,28 @@
 # Project Status
 
-Last updated: 2026-12-30
+Last updated: 2027-01-01
 
 | | |
 |---|---|
-| Current phase | None in progress |
+| Direction | Runs locally using Docker Compose. AWS deployment is a future enhancement |
+| Current work | Removing AWS and completing the local setup, in five phases. 1 (audit) and 2 (remove AWS) are done |
 | Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md), [Phase 3](phase-reports/phase-03-report.md), [Phase 4](phase-reports/phase-04-report.md), [Phase 5](phase-reports/phase-05-report.md), [Phase 6](phase-reports/phase-06-report.md), [Phase 7](phase-reports/phase-07-report.md), [Phase 8](phase-reports/phase-08-report.md) |
-| Next phase | Phase 9, **not yet authorized** |
+| Deferred | [Phase 9](phase-reports/phase-09-report.md), AWS deployment |
+| Next | Local phase 3, **not yet authorized** |
 
 ## Implementation status
 
-The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The C++ SDK downloads a configuration and evaluates flags in memory, also from Python, and three demo services use it. Changes reach connected SDKs automatically, usually within a second, through an outbox, Redis and Server-Sent Events. Edits based on outdated data are refused, and an environment can be rolled back to any version. The SDK reconnects by itself and can start from a copy on disk. People log in and have a role in each organization; SDKs use API keys. Every change is recorded in an audit log, and sensitive values are encrypted. A web dashboard manages flags, rollouts, targeting rules and environments, and shows the history, audit log and connected SDKs. Docker Compose runs the platform and the demo services locally. There is no cloud deployment.
+The backend API manages organizations, environments and typed feature flags, and saves an immutable version for every configuration change. It evaluates flags using percentage rollouts and targeting rules. The C++ SDK downloads a configuration and evaluates flags in memory, also from Python, and three demo services use it. Changes reach connected SDKs automatically, usually within a second, through an outbox, Redis and Server-Sent Events. Edits based on outdated data are refused, and an environment can be rolled back to any version. The SDK reconnects by itself and can start from a copy on disk. People log in and have a role in each organization; SDKs use API keys. Every change is recorded in an audit log, and sensitive values are encrypted. A web dashboard manages flags, rollouts, targeting rules and environments, and shows the history, audit log and connected SDKs. Docker Compose runs the platform and the demo services locally. GitHub checks the code without a cloud account.
 
 ## Pending phases
 
-9. AWS deployment and cloud infrastructure
-10. Testing, optimization and finalization
+Local completion:
+
+3. Local setup: database ports, settings, encryption key and health checks
+4. Documentation
+5. Verification
+
+Afterwards, Phase 10: testing, optimization and finalization.
 
 ## Decisions
 
@@ -59,6 +66,7 @@ The backend API manages organizations, environments and typed feature flags, and
 | Migrations run in their own container before the backend | Several backend instances would otherwise migrate at the same time |
 | A setup step creates the Order Service's API key and saves it in a volume | A key cannot exist before the first login, and copying it by hand is error-prone |
 | In Docker, the databases have no ports on the host | Avoids conflicts, and nothing outside needs them |
+| AWS deployment deferred; Docker Compose is the way to run ConfigMesh | Account restrictions blocked it, and the application does not need it. See [the future goal](future/aws-deployment.md) |
 | Synchronous database access | Simpler, and sufficient for a management API |
 
 ## Outstanding issues
@@ -70,6 +78,7 @@ The backend API manages organizations, environments and typed feature flags, and
 
 ## Known limitations
 
+- It runs only locally. There is no supported cloud deployment.
 - HTTPS is not built in. See [Security](architecture/security.md#limits) for this and other security limits.
 - The dashboard does not manage members, user accounts or API keys, and cannot change your password. Use `/docs` for these.
 - The list of connected SDKs can be some seconds behind, and is unavailable without Redis.

@@ -2,6 +2,8 @@ FROM python:3.14.11-slim-trixie
 
 # Show log messages immediately.
 ENV PYTHONUNBUFFERED=1
+# Lets 'python -m app.cli' work from any directory.
+ENV PYTHONPATH=/srv
 
 WORKDIR /srv
 COPY requirements.txt .

@@ -20,11 +20,15 @@ build/
 node_modules/
 dist/
 
-# Terraform: state files can contain secrets in plaintext.
+# Left over from the deferred AWS deployment, and needed until its cleanup is confirmed; see
+# docs/deployment/aws-cleanup.md. State files and plans can contain secrets in plaintext.
+infrastructure/
 .terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars
+*.plan
+plan.bin
 
 # Editors and OS
 .vscode/
