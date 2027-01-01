@@ -5,10 +5,10 @@ Last updated: 2027-01-01
 | | |
 |---|---|
 | Direction | Runs locally using Docker Compose. AWS deployment is a future enhancement |
-| Current work | Removing AWS and completing the local setup, in five phases. 1 (audit) and 2 (remove AWS) are done |
-| Completed phases | [Phase 0](phase-reports/phase-00-report.md), [Phase 1](phase-reports/phase-01-report.md), [Phase 2](phase-reports/phase-02-report.md), [Phase 3](phase-reports/phase-03-report.md), [Phase 4](phase-reports/phase-04-report.md), [Phase 5](phase-reports/phase-05-report.md), [Phase 6](phase-reports/phase-06-report.md), [Phase 7](phase-reports/phase-07-report.md), [Phase 8](phase-reports/phase-08-report.md) |
-| Deferred | [Phase 9](phase-reports/phase-09-report.md), AWS deployment |
-| Next | Local phase 3, **not yet authorized** |
+| Current work | Removing AWS and completing the local setup, in five phases. 1 (audit), 2 (remove AWS), 3 (local setup) and 4 (documentation) are done |
+| Completed phases | Phase 0, Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8 |
+| Deferred | Phase 9, AWS deployment |
+| Next | Local phase 5, **not yet authorized** |
 
 ## Implementation status
 
@@ -18,8 +18,6 @@ The backend API manages organizations, environments and typed feature flags, and
 
 Local completion:
 
-3. Local setup: database ports, settings, encryption key and health checks
-4. Documentation
 5. Verification
 
 Afterwards, Phase 10: testing, optimization and finalization.
@@ -65,7 +63,7 @@ Afterwards, Phase 10: testing, optimization and finalization.
 | Demo services are an optional Compose profile | The platform is useful alone, and memory is limited |
 | Migrations run in their own container before the backend | Several backend instances would otherwise migrate at the same time |
 | A setup step creates the Order Service's API key and saves it in a volume | A key cannot exist before the first login, and copying it by hand is error-prone |
-| In Docker, the databases have no ports on the host | Avoids conflicts, and nothing outside needs them |
+| In Docker, the databases have no ports on the host; `compose.dev.yaml` opens them | Only development without Docker needs them. Otherwise they stay isolated |
 | AWS deployment deferred; Docker Compose is the way to run ConfigMesh | Account restrictions blocked it, and the application does not need it. See [the future goal](future/aws-deployment.md) |
 | Synchronous database access | Simpler, and sufficient for a management API |
 
@@ -90,7 +88,7 @@ Afterwards, Phase 10: testing, optimization and finalization.
 - After PostgreSQL is restored from an older backup, applications must be restarted to accept the lower version numbers.
 - The SDK's copy on disk is not encrypted, and a failure to save it is not reported.
 - Published outbox events are never deleted.
-- The SDK has been tested only on Linux with GCC 15.
+- The SDK has been tested only on Linux, with GCC 13 and 15.
 - Without Docker, building the SDK needs `libcurl4-openssl-dev`, and the dashboard needs Node.js 24.
 - The machine has 3.3 GiB of memory. All containers together use about 300 MB, which fits next to ForgeFlow; building needs more for a short time.
 
@@ -102,4 +100,4 @@ Afterwards, Phase 10: testing, optimization and finalization.
 - Python module and demo services: 95 tests pass.
 - Docker: start, stop, outages of each part, a crash, and the dashboard in a real browser.
 
-See the [Phase 8 report](phase-reports/phase-08-report.md#11-tests-performed).
+These are the latest results of each part, from different phases. Local phase 5 repeats them all.

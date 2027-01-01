@@ -108,7 +108,7 @@ Failed logins appear only in the server's log.
 
 ## Containers
 
-In [Docker](../deployment/local.md), only the backend can reach the databases, applications run without root rights, and no image contains a secret. The dashboard's nginx also sends a Content Security Policy: browsers run only the dashboard's own scripts, and other websites cannot show it in a frame.
+In [Docker](../deployment/local.md), only the backend can reach the databases, unless `compose.dev.yaml` opens them to your own computer. Applications run without root rights, and no image contains a secret. The dashboard's nginx also sends a Content Security Policy: browsers run only the dashboard's own scripts, and other websites cannot show it in a frame.
 
 ## Limits
 

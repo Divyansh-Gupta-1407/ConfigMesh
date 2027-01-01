@@ -2,7 +2,7 @@
 
 ConfigMesh is a distributed feature flag and dynamic configuration management platform. Teams manage flags centrally, and applications evaluate them locally through a C++17 SDK instead of making a network request for every check.
 
-> **Status:** ConfigMesh runs locally using Docker Compose. Deployment on AWS is a future enhancement. The backend manages, versions and rolls back feature flags, with login, roles, API keys and an audit log. The C++ SDK evaluates them inside applications, receives changes automatically and keeps working during outages. A web dashboard manages it all, and Docker Compose starts everything. See [Project status](docs/PROJECT_STATUS.md).
+> **Status:** ConfigMesh is currently designed to run locally using Docker Compose. AWS deployment is a [future enhancement](docs/future/aws-deployment.md). The backend manages, versions and rolls back feature flags, with login, roles, API keys and an audit log. The C++ SDK evaluates them inside applications, receives changes automatically and keeps working during outages. A web dashboard manages it all, and Docker Compose starts everything. See [Project status](docs/PROJECT_STATUS.md).
 
 ## Repository layout
 
@@ -17,11 +17,13 @@ ConfigMesh is a distributed feature flag and dynamic configuration management pl
 | `sdk/` | C++ SDK and its Python module; see its [README](sdk/README.md) |
 | `demo/` | Three demo services that use the SDK; see their [README](demo/README.md) |
 | `.github/workflows/` | Automatic checks on GitHub |
-| `compose.yaml` | Runs everything with Docker |
+| `compose.yaml` | Runs everything with Docker. `compose.dev.yaml` opens the databases for development |
 | `spec/` | Evaluation test data shared by all implementations |
-| `docs/` | Requirements, architecture, conventions and phase reports |
+| `docs/` | Requirements, architecture and conventions |
 
 ## Quick start with Docker
+
+You need only Git and Docker with Compose, and no cloud account. In the folder of your clone:
 
 ```bash
 cp -n .env.example .env
@@ -29,11 +31,11 @@ docker compose up --build --wait
 docker compose exec backend python -m app.cli create-administrator you@example.com "Your Name"
 ```
 
-Then open the dashboard at <http://127.0.0.1:8081>. [Local deployment](docs/deployment/local.md) explains the demo services, settings, and how to stop. The rest of this page is for developing without Docker.
+Then open the dashboard at <http://127.0.0.1:8081>. `docker compose logs -f` shows what happens, and `docker compose down` stops everything but keeps your data. [Local deployment](docs/deployment/local.md) explains the demo services and settings. The rest of this page is for developing without Docker.
 
 ## Backend setup
 
-You need Python 3.14 and Docker. The SDK and demo have further [requirements](sdk/README.md#requirements). Run everything from `backend/`:
+You need Python 3.14 and Docker. The SDK and demo have further [requirements](sdk/README.md#requirements).
 
 ```bash
 cd backend
@@ -43,37 +45,27 @@ python -m pip install -r requirements-dev.txt
 cp -n .env.example .env        # -n keeps an existing .env
 ```
 
-### Database
+### Databases
 
-Create a PostgreSQL container. Its data is kept in the `configmesh-pgdata` volume:
-
-```bash
-docker run -d --name configmesh-postgres \
-  -e POSTGRES_USER=configmesh -e POSTGRES_PASSWORD=configmesh_dev -e POSTGRES_DB=configmesh \
-  -v configmesh-pgdata:/var/lib/postgresql/data \
-  -p 127.0.0.1:5433:5432 postgres:17-alpine
-until docker exec configmesh-postgres pg_isready -h 127.0.0.1 -U configmesh; do sleep 1; done
-```
-
-Later, use `docker stop configmesh-postgres` and `docker start configmesh-postgres`.
-
-ConfigMesh uses host port **5433** so that it does not collide with another PostgreSQL on the default port, 5432.
-
-### Redis
-
-Backend instances use Redis to tell each other about changes. It stores nothing that must be kept:
+From the repository root, start PostgreSQL and Redis with Docker:
 
 ```bash
-docker run -d --name configmesh-redis -p 127.0.0.1:6380:6379 redis:7.4-alpine
+cp -n .env.example .env
+docker compose -f compose.yaml -f compose.dev.yaml up --wait postgres redis
 ```
 
-Host port **6380** avoids a collision with another Redis on 6379. If you have a `.env` from before Phase 4, add the `CONFIGMESH_REDIS_URL` line from `.env.example`; the API does not start without it.
+The second file opens ports for them, which only this computer can reach: **5433** for PostgreSQL and **6380** for Redis. The usual ports, 5432 and 6379, may be taken by other projects.
+
+This is the same database that the complete platform in Docker uses, so accounts and flags are shared. If you set an encryption key, use the same one in `.env` and `backend/.env`. A plain `docker compose up` closes the ports again.
+
+Stop them with `docker compose stop`. The data stays.
 
 ### Run the API
 
-Create the tables and your administrator account. The second command asks for a password:
+In `backend/`, with the virtual environment active, create the tables and your administrator account. The last command asks for a password:
 
 ```bash
+cd backend
 alembic upgrade head
 python -m app.cli create-administrator you@example.com "Your Name"
 ```
@@ -94,9 +86,9 @@ Open <http://127.0.0.1:8000/docs> to try the API. Log in with `POST /api/v1/auth
 
 ## Checks
 
-These are for the backend. The dashboard, SDK and demo READMEs describe their own.
+These are for the backend; run them in `backend/`. The dashboard, SDK and demo READMEs describe their own. On GitHub, all of them run for every push to `main` and every pull request.
 
-The integration tests need the PostgreSQL and Redis containers. They use their own databases, whose names start with `configmesh_test`, and only run a connection check against `configmesh`.
+The integration tests need [PostgreSQL and Redis](#databases). They use their own databases, whose names start with `configmesh_test`, and only run a connection check against `configmesh`.
 
 ```bash
 ruff check .
@@ -115,4 +107,3 @@ pytest -m "not integration"    # without PostgreSQL and Redis
 - [Local deployment](docs/deployment/local.md)
 - Future goal: [deployment on AWS](docs/future/aws-deployment.md)
 - [Development conventions](docs/development/conventions.md)
-- [Phase reports](docs/phase-reports/)

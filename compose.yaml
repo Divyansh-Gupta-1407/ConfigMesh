@@ -1,6 +1,7 @@
 # The complete local environment. See docs/deployment/local.md.
 #   docker compose up --build --wait                   the platform
 #   docker compose --profile demo up --build --wait    also the demo services
+# compose.dev.yaml adds access to the databases, for development without Docker.
 
 name: configmesh
 

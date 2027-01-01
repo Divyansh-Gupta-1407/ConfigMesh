@@ -1,0 +1,16 @@
+# For developing the backend without Docker: makes PostgreSQL and Redis reachable from this
+# computer, and only from it.
+#   docker compose -f compose.yaml -f compose.dev.yaml up --wait postgres redis
+
+services:
+  postgres:
+    ports: ["127.0.0.1:${CONFIGMESH_POSTGRES_PORT:-5433}:5432"]
+    networks: [databases]
+
+  redis:
+    ports: ["127.0.0.1:${CONFIGMESH_REDIS_PORT:-6380}:6379"]
+    networks: [databases]
+
+networks:
+  # Docker opens no ports for containers that are only in the internal network "data".
+  databases:

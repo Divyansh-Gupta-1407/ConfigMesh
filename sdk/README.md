@@ -4,7 +4,7 @@ A C++17 library that keeps an environment's configuration in memory, evaluates f
 
 ## Requirements
 
-A C++17 compiler (tested with GCC 15), CMake 3.24 or newer, and the libcurl development files:
+A C++17 compiler (tested with GCC 13 and 15), CMake 3.24 or newer, and the libcurl development files:
 
 ```bash
 sudo apt install libcurl4-openssl-dev

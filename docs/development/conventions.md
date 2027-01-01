@@ -101,6 +101,7 @@ Use `-fsanitize=address,undefined` in the same way for memory errors.
 
 - A file that an image needs must be allowed in the matching `.dockerignore`.
 - A new backend setting that Compose users need goes in `compose.yaml` and the `.env.example` in the root.
+- `compose.yaml` must work on its own. What only developers need, such as open database ports, goes in `compose.dev.yaml`.
 - Use exact versions for base images. When changing one, rebuild and start everything once.
 - Applications run as user 10001. Create directories they write to in the Dockerfile, with that owner.
 

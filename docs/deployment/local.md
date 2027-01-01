@@ -11,7 +11,7 @@ cp -n .env.example .env
 docker compose up --build --wait
 ```
 
-The first build takes a few minutes. `--wait` returns when everything is ready. Then create your account, which asks for a password:
+The first build takes a few minutes. `--wait` returns when everything is ready; without it, `docker compose up --build` shows the logs until you press Ctrl+C, which also stops everything. Then create your account, which asks for a password:
 
 ```bash
 docker compose exec backend python -m app.cli create-administrator you@example.com "Your Name"
@@ -44,6 +44,14 @@ curl -s -H 'Content-Type: application/json' \
 The answer says `"gateway": "legacy"`. In the dashboard, open the organization Demo, switch the flag "New payment gateway" on, and order again: the gateway is now `new`. **SDK connections** shows the Order Service.
 
 You can repeat the setup step at any time. It replaces the key, so run `docker compose restart order-service` afterwards.
+
+## Logs
+
+```bash
+docker compose ps -a                  # what runs, and whether it is healthy
+docker compose logs backend           # one service
+docker compose logs -f --tail 50      # everything, and what follows; Ctrl+C ends only the view
+```
 
 ## Stop
 
@@ -108,18 +116,29 @@ Compose reads `.env` in the repository root. This file is separate from `backend
 | `CONFIGMESH_DASHBOARD_PORT` | 8081 | Port on this computer |
 | `CONFIGMESH_API_PORT` | 8000 | Port on this computer |
 | `CONFIGMESH_ORDER_SERVICE_PORT` | 8002 | Port on this computer |
+| `CONFIGMESH_POSTGRES_PORT`, `CONFIGMESH_REDIS_PORT` | 5433, 6380 | Only with `compose.dev.yaml`; see [Databases](../../README.md#databases) |
 
-For sensitive flags, create a key, put it into `.env`, and run `docker compose up --wait` again:
+### Encryption key
 
-```bash
-docker compose run --rm --no-deps backend python -m app.cli new-key
-```
+ConfigMesh encrypts the values of flags marked as sensitive. Without a key, it refuses to create such flags; everything else works. To set one up:
+
+1. Create a key. This only prints it:
+
+   ```bash
+   docker compose run --rm --no-deps backend python -m app.cli new-key
+   ```
+
+2. Put it into `.env`, after `CONFIGMESH_ENCRYPTION_KEYS=`.
+3. Run `docker compose up --wait` again, which restarts the backend with the key.
+
+**Save the key somewhere safe as well.** If it is lost, the sensitive values are lost, and nobody can recover them. To change it, put the new key in front of the old one, separated by a comma. Never remove a key that was used, because old versions still need it.
 
 ## Problems
 
 | Problem | Solution |
 |---|---|
 | `Copy .env.example to .env first` | Do that |
+| Programs outside Docker cannot reach PostgreSQL or Redis | This is intended. For development, add [`compose.dev.yaml`](../../README.md#databases) |
 | A port is already in use | Stop the other program, or choose another port in `.env`. A backend started with uvicorn also uses 8000 |
 | `order-service is unhealthy`, and its log says `configmesh_api_key Field required` | Run the setup step, then start again |
 | `password authentication failed` | The password in `.env` differs from the one the database was created with |
@@ -131,6 +150,5 @@ To look into the database: `docker compose exec postgres psql -U configmesh`.
 ## Limits
 
 - This is for local use: there is no HTTPS, and the backend runs with `CONFIGMESH_APP_ENV=development`.
-- The database is separate from the one in the container `configmesh-postgres`, which development without Docker uses. Accounts and flags are not shared.
 - The backend sees all dashboard users under the address of nginx. The limit for login attempts therefore applies to each account as a whole.
 - One instance of each service runs. Several backend instances are supported, but would need another way to share port 8000.

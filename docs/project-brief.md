@@ -55,9 +55,7 @@ Database: PostgreSQL
 Cache and messaging: Redis
 Frontend: React / TypeScript
 Client SDK: C++17
-Cloud: AWS
-Infrastructure: Terraform
-Containers: Docker
+Containers and deployment: Docker Compose, on one computer
 
 ## 7. Project Duration
 
@@ -67,6 +65,16 @@ Containers: Docker
 
 Build a production-inspired, multi-tenant configuration
 management platform demonstrating backend architecture,
-distributed systems, fault tolerance and cloud engineering.
+distributed systems, fault tolerance and containerized
+deployment.
+
+## 9. Current Direction and Future Goals
+
+ConfigMesh is currently designed to run locally using Docker
+Compose. AWS deployment is a future enhancement.
+
+The project first planned to deploy on AWS with Terraform. This
+was deferred in January 2027; see
+[the future goal](future/aws-deployment.md).
 
 	

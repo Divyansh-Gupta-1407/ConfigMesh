@@ -176,9 +176,28 @@ When a configuration is modified:
 | SDK Build System | CMake |
 | Frontend | React, TypeScript |
 | Containerization | Docker |
-| Local Orchestration | Docker Compose |
-| Cloud Deployment | AWS ECS Fargate |
-| Infrastructure as Code | Terraform |
+| Deployment | Docker Compose, on one computer |
+| Automatic Checks | GitHub Actions |
+
+### Deployment
+
+ConfigMesh is currently designed to run locally using Docker Compose. AWS deployment is a future enhancement.
+
+```mermaid
+flowchart LR
+    B[Browser] -- ":8081" --> D[dashboard<br>nginx]
+    D -- "/api" --> A[backend<br>FastAPI]
+    S[Application with SDK] -- ":8000" --> A
+    M[migrate] -- "before the backend starts" --> P[(PostgreSQL)]
+    A --> P
+    A --> R[(Redis)]
+```
+
+- All addresses are reachable only from the same computer. PostgreSQL and Redis are reachable only for the backend, unless `compose.dev.yaml` is added.
+- PostgreSQL keeps its data in a Docker volume. Redis keeps nothing, because it only passes messages on.
+- All settings are environment variables. No part of the application uses a cloud service, so other ways to run it remain possible.
+
+[Local Deployment](../deployment/local.md) has the details, and [Deployment on AWS](../future/aws-deployment.md) describes the future goal.
 
 ## 9. Fault Tolerance
 
